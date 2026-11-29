@@ -1,0 +1,6 @@
+"rule","calls_passing","calls_passing_in_pairs","shared_true_pairs","shared_shuffled_mean","shared_shuffled_q975","excess","p_value"
+"no replicate rule",159,94,4,2.496,4,1.504,0.248075192480752
+"fixed 2 points",106,67,2,1.4977,2,0.5023,0.497750224977502
+"fixed 5 points",138,87,2,1.4977,2,0.5023,0.497750224977502
+"binomial, FDR 5%",118,75,2,1.4977,2,0.5023,0.497750224977502
+"beta-binomial, FDR 5%",131,84,2,1.4977,2,0.5023,0.497750224977502

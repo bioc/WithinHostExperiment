@@ -53,11 +53,11 @@ the two apart (McCrone and Lauring 2016).
 
 Researchers studying within-host pathogen evolution work with tools that do not
 fit together. Variant callers such as iVar, LoFreq and Freebayes write their
-output in different formats. Quality control is usually done by ad hoc scripts,
-which delete the calls that fail a threshold and so prevent any re-analysis
-under another threshold. Donor and recipient samples, technical replicates and
-sampling days are tracked in spreadsheets beside the data rather than in the
-data.
+output in different formats. Quality control is often done by scripts written
+for the study, which delete the calls that fail a threshold and so prevent any
+re-analysis under another threshold. Donor and recipient samples, technical
+replicates and sampling days are tracked in spreadsheets beside the data rather
+than in the data.
 
 `WithinHostExperiment` brings these together in one place. It provides:
 
@@ -68,25 +68,71 @@ data.
     every call survives for re-analysis;
 -   within-host diversity, site frequency spectra, neutrality statistics and a
     within-host selection ratio;
--   standardised export for downstream transmission bottleneck estimation.
+-   export of a pair's frequencies for downstream transmission bottleneck
+    estimation.
 
 ## What this package does not do
 
-The package works one site at a time. It does not reconstruct **haplotypes**,
-the full sequences of individual genomes, does not separate a co-infection from
-genuine within-host diversity, and does not fit drift-aware selection models.
-The section on scope and limitations sets out each of these, with pointers to
-tools that do them.
+The package does not call variants: it reads the calls a variant caller made,
+and its quality control decides which of them to trust, not whether a base was
+read correctly. It works one site at a time. It does not reconstruct
+**haplotypes**, the full sequences of individual genomes, does not separate a
+co-infection from genuine within-host diversity, and does not fit drift-aware
+selection models. Its replicate checks measure whether two libraries agree,
+which is not the same as whether a call is genuine. The section on scope and
+limitations sets these out, and names tools for haplotype reconstruction.
 
 ## Relationship to existing tools
 
--   iVar, LoFreq and Freebayes (variant calling): upstream; we read their
-    output.
--   `r BiocStyle::Biocpkg("deepSNV")` (low-frequency variant detection):
-    upstream and complementary.
--   ViralBottleneck (bottleneck estimation): downstream; we export to it.
--   `r BiocStyle::Biocpkg("QSutils")` (quasispecies diversity): parallel, at
-    haplotype granularity.
+Variant callers are upstream: iVar (Grubaugh et al. 2019), LoFreq (Wilm et al.
+2012) and Freebayes (Garrison and Marth 2012) turn reads into calls, each with
+its own error model for a single library, and this package reads what they
+write. The table compares the package with the tools that work on calls or do a
+neighbouring job, at the versions shown. Each cell is "yes", "no" or "partial",
+and the reasons follow it.
+
+| Tool | Calls variants from reads | Reads calls of several callers | Bioconductor container for calls | Keeps failing calls, flagged | Uses technical replicates | Replicate agreement by a sampling model | Within-host diversity statistics | Bottleneck estimation |
+|---|---|---|---|---|---|---|---|---|
+| `r BiocStyle::Biocpkg("deepSNV")` 1.60.0 | yes | no | no | no | partial | yes | no | no |
+| `r BiocStyle::Biocpkg("VERSO")` 1.24.0 | no | no | no | no | no | no | partial | no |
+| `r BiocStyle::Biocpkg("QSutils")` 1.32.0 | no | no | partial | no | no | no | yes | no |
+| `r BiocStyle::CRANpkg("vivaldi")` 1.0.1 | no | yes | no | no | yes | no | yes | no |
+| ViralBottleneck 0.1.0 | no | no | no | no | no | no | no | yes |
+| WithinHostExperiment | no | yes | yes | yes | yes | yes | yes | partial |
+
+-   **deepSNV** (Gerstung et al. 2012) is a caller. It tests a sample against a
+    control, position by position, with a binomial or beta-binomial model, and
+    that two-sample comparison rests on the model this package applies to two
+    replicates. The statistic differs, a likelihood ratio there and the
+    difference of the two frequencies here, and so does the use: deepSNV
+    starts from alignments and tests every position against a control, while
+    this package starts from calls already made and asks whether two
+    replicates of a call agree, allowing for the caller's detection limit and
+    for calls one replicate did not report.
+-   **VERSO** (Ramazzotti et al. 2021) reconstructs a phylogeny of samples from
+    a matrix of consensus variants and, in a second step outside its
+    Bioconductor package, clusters minority-variant frequency profiles. It
+    takes calls as given and has no quality-control step.
+-   **QSutils** computes diversity indices from amplicon haplotypes, whole
+    reads held as sequences, where this package computes them from per-site
+    calls. The two describe the same population at different resolutions and
+    need different data.
+-   **vivaldi** reads VCFs into a data frame, keeps the variants present in
+    both replicates and averages their frequencies, and computes diversity
+    statistics. Its replicate step is the intersection alone, and calls that
+    fail a cut-off are removed, not flagged.
+-   **ViralBottleneck** (Zheng et al. 2025) estimates transmission bottlenecks
+    by six methods from base counts of donor and recipient. It is downstream.
+    This package writes the donor and recipient frequencies of a pair for a
+    bottleneck estimator, though not the table of base counts that
+    ViralBottleneck itself reads, and carries estimators of its own only so
+    that a pair can be looked at without leaving the object.
+
+"Partial" means: deepSNV's test can be run on two replicates, though it is
+meant for a control; VERSO clusters frequency profiles without computing
+diversity indices; QSutils holds haplotypes in Biostrings objects, which are
+Bioconductor containers but not of calls; and the bottleneck estimators here
+are a convenience beside the dedicated tool.
 
 ## Why Bioconductor
 
@@ -150,6 +196,48 @@ library(GenomicRanges)
 
 Again nothing is printed. We are now ready to look at the container itself.
 
+# Quick start
+
+A first analysis reads the calls together with a table of the samples, flags
+what fails quality control, looks at what was flagged and computes something
+from what passed. The chunk below takes these steps in order for two technical
+replicates of one sample. Each function in it is described in a later section,
+and running the chunk also checks that the installation works.
+
+```{r quick-start}
+files <- system.file("extdata",
+    c("test_donor_rep1.vcf", "test_donor_rep2.vcf"),
+    package = "WithinHostExperiment")
+samples <- S4Vectors::DataFrame(
+    sample_id       = c("rep1", "rep2"),
+    replicate_group = c("donor", "donor"))
+reference <- Biostrings::readDNAStringSet(
+    system.file("extdata", "test_ref.fa", package = "WithinHostExperiment"))
+quick <- readWithinHost(files, colData = samples, caller = "ivar",
+    genome = reference)
+quick <- flagISNV(quick,
+    ISNVFilter(minDepth = 200L, replicateConc = ConcordanceRule()))
+qcSummary(quick)
+calcDiversity(quick)[, c("sample_id", "richness", "pi")]
+```
+
+The first table counts calls. Replicate 1 made 16 and replicate 2 made 15, and
+12 passed in each. The flagged ones are a site read fewer than 200 times, two
+sites whose frequencies differ between the replicates by more than five
+percentage points, and, in replicate 1, a site that replicate 2 did not report.
+The second table is computed from the calls that passed: 12 sites in each
+replicate, and a nucleotide diversity of about 3.8 differences per thousand
+sites. The files are synthetic, so the numbers only show that the steps ran.
+
+The rest of the vignette follows the same order. For common problems, see:
+
+| Problem | Section |
+|---|---|
+| A file does not read, or a function stops with a message | Troubleshooting: from import to quality-control flags |
+| There are hundreds of samples, or memory runs short | Large call sets |
+| The flags are not the ones you expected | Quality control, and "Reading the result" under Troubleshooting |
+| The result has to go to another package | Handing results to other packages |
+
 # The WithinHostExperiment object
 
 A `WithinHostExperiment` extends `RangedSummarizedExperiment`, the standard
@@ -199,8 +287,8 @@ The names come back in storage order, and the first four rows of `altFreq` show
 one column per sample. The `NA` entries matter: they are not zero frequencies
 but sites where that sample has no call at all, because a variant caller lists
 only the positions it reported. A zero would assert that the sample was examined
-there and found nothing; `NA` asserts nothing. Every function in the package
-distinguishes the two, and so should any code you write against the object.
+there and found nothing; `NA` asserts nothing. The package's counts of calls
+distinguish the two, and so should any code you write against the object.
 
 ## The row ranges
 
@@ -526,7 +614,7 @@ Within-host calls are noisy, and the noise is concentrated where the signal is.
 Roder et al. (2023) found that the choice of variant caller and the use of
 replicate sequencing had the largest effects on which iSNVs were discovered. The
 package addresses both: it harmonises the output of several callers on import,
-and it treats replicate concordance as a first-class quality-control step rather
+and it makes replicate concordance a quality-control step of its own rather
 than a script.
 
 The design principle throughout is **flag, do not delete**. A quality-control
@@ -646,9 +734,10 @@ threshold at a depth of 100. Nanopore raises the frequency threshold to 10%,
 lowers the depth floor to 60, about the depth above which Bull et al. (2020)
 reported over 99% sensitivity and precision for single-nucleotide variants, and
 sets `maxStrandBias` to `Inf`, which disables strand-bias filtering rather than
-apply a threshold nobody has tested. PacBio HiFi sits between the two, at 5% and
-a depth of 50. These are starting points for your own data, not results: if you
-have replicates, measure your own noise floor instead.
+apply a threshold nobody has tested. PacBio HiFi takes a frequency threshold
+between the two, 5%, and the lowest depth floor of the three, 50. These are
+starting points for your own data, not results: if you have replicates,
+measure your own noise floor instead.
 
 ## Replicate-aware quality control
 
@@ -719,6 +808,195 @@ replicates to compare, so `flagISNV()` stops when `colData` has no
 `replicate_group` with two or more samples, rather than return an object that
 looks checked; samples without a replicate are named in a warning and filtered
 by the thresholds alone.
+
+## Judging replicates against a sampling model
+
+A tolerance of five percentage points is an empirical rule, and one number
+cannot be right everywhere. Two replicates of a site are two samples of its
+frequency, and how far two samples lie apart by chance depends on how many
+reads each has and on the frequency itself: more at 30% than at 3%, more at 200
+reads than at 2,000. A fixed tolerance is therefore too strict where the spread
+is wide and too lenient where it is narrow.
+
+`calcReplicateConcordance()` asks the question a tolerance approximates. For
+every site and pair of replicates it computes a **p-value**: the probability of
+a difference in frequency at least as large as the one observed, if both
+replicates sampled one frequency at their own read depths. It needs the depths,
+so the object must hold a `totalDepth` assay.
+
+```{r qc-concordance}
+conc <- calcReplicateConcordance(whe_rep, overdispersion = 0.002)
+as.data.frame(conc)[, c("pos", "alt1", "depth1", "alt2", "depth2", "reported",
+                        "freq_diff", "p_value", "fdr")]
+```
+
+There is one row per site that at least one replicate called. `freq_diff` is
+the statistic, the same difference the tolerance thresholds, and `p_value` says
+how surprising it is. The two sites built to disagree, at positions 198 and 456,
+have p-values below 0.0001; every other site that both replicates called has a
+p-value above 0.5. `fdr` is the p-value adjusted by the method of Benjamini and
+Hochberg (1995) across all the sites tested, and it is the column to
+threshold: among sixteen sites that agree, a p-value below 0.05 turns up by
+chance more often than not. Position 500 was called by replicate 1 only, so it
+has no difference and no p-value; what becomes of it is a separate decision,
+taken below.
+
+The `overdispersion` argument is the part of the model that matters most in
+practice. With `overdispersion = 0` the counts are **binomial**: every read is
+an independent draw, and deep sequencing makes a frequency as precise as you
+like. Real libraries are not like that. A library is made from a limited number
+of template molecules, so its frequency has already drifted from the sample's
+before a single read is taken, and no depth removes that (Illingworth et al.
+2017; Tonkin-Hill et al. 2021). The **beta-binomial** model gives each library
+a frequency of its own, scattered around the sample's with variance
+`overdispersion * p * (1 - p)`, so that a frequency is never better determined
+than `1 / overdispersion` independent reads would determine it. The value 0.002
+used here stands for about 500 templates and was chosen for the fixture only.
+
+The same test can do the flagging. `ConcordanceRule()` takes a `method`, whose
+default, `"fixed"`, is the tolerance of the previous section. With
+`"betabinom"` it returns a rule that tests each pair, and a site fails when its
+`fdr` is at or below the rule's `alpha`, 0.05 unless you set it.
+
+```{r qc-sampling-rule}
+model_rule <- ConcordanceRule(method = "betabinom", overdispersion = 0.002)
+model_rule
+model_qc <- flagISNV(whe_rep,
+    ISNVFilter(minDepth = 200L, replicateConc = model_rule))
+tail(qcLog(model_qc), 5)
+```
+
+The rule prints its five settings, and the log records them as five rows: the
+count of flagged cells against `method`, then `alpha`, the overdispersion that
+was used, the detection limit and `requireBothDetected` as settings with a
+count of zero. Six cells were flagged, the two discordant sites and position
+500 in both replicates, which is what the tolerance flagged; on sixteen sites
+built to make that point the two rules agree. They part company on real data,
+as the end of this section reports.
+
+### Where the overdispersion comes from
+
+Two replicates of one site cannot say how dispersed replicates are, so the
+overdispersion is one value shared by all the pairs of an object, and
+`estimateOverdispersion()` estimates it from them. The fixture has too few
+pairs to estimate anything from, so the chunk below simulates fifteen samples
+with four sites each, sequenced twice to a depth of 2,000 with an overdispersion
+of 0.004.
+
+```{r qc-overdispersion}
+set.seed(1)
+n_samples <- 15
+n_sites <- n_samples * 4
+owner <- rep(seq_len(n_samples), each = 4)
+p <- runif(n_sites, 0.05, 0.4)
+replicate_counts <- function()
+    rbinom(n_sites, 2000, rbeta(n_sites, p * 249, (1 - p) * 249))
+alt <- matrix(NA_integer_, n_sites, 2 * n_samples)
+alt[cbind(seq_len(n_sites), 2 * owner - 1)] <- replicate_counts()
+alt[cbind(seq_len(n_sites), 2 * owner)] <- replicate_counts()
+ids <- paste0("s", rep(seq_len(n_samples), each = 2), "_", 1:2)
+simulated <- WithinHostExperiment(
+    assays = list(altFreq = alt / 2000, altCount = alt,
+                  totalDepth = array(2000L, dim(alt))),
+    rowRanges = GRanges("seg", IRanges::IRanges(seq_len(n_sites), width = 1)),
+    colData = S4Vectors::DataFrame(sample_id = ids,
+        replicate_group = rep(paste0("s", seq_len(n_samples)), each = 2)))
+estimateOverdispersion(simulated, nBoot = 100)
+```
+
+The estimate is 0.0029, against the 0.004 the pairs were drawn with, and the
+interval, from 0.0018 to 0.0039, stops just short of it. Sixty pairs do not fix
+an overdispersion closely, and the interval understates how loosely: in our
+simulations, of data sets of about 150 pairs, the nominal 95% interval held the
+true value in about nine data sets in ten, and in fewer where the estimate was
+biased (`inst/scripts/benchmark_concordance.R` and
+`inst/scripts/concordance_benchmark/benchmark_results.md` in the repository).
+Read it as a lower bound on the uncertainty. The interval comes from resampling
+whole samples, since the sites of one sample share its library and are not
+independent evidence, and `nBoot` sets how many resamples it takes; it uses R's
+random numbers, hence the seed. `unrelated_share` is the share of pairs the
+estimate set aside. The default method, `"robust"`, allows some pairs to be two
+unrelated frequencies instead of two samples of one, and estimates how many;
+without that allowance a handful of calls whose replicates disagree outright
+would be read as dispersion, the estimate would swell, and the test would then
+find nothing discordant. `method = "likelihood"` makes no such allowance and
+suits replicates of variants known to be genuine, such as a spike-in.
+
+A rule made with `overdispersion = NA`, the default, estimates the value this
+way from the object it is applied to and writes what it used into `qcLog`. It
+needs at least twenty pairs, which is why the examples above give a value. One
+value for all samples is itself a simplification: where viral load varies, so
+does the number of templates, and a named vector gives each replicate group its
+own value.
+
+### Calls reported by one replicate
+
+A variant caller reports frequencies above some limit, and that limit affects a
+replicate comparison in two ways. A site at 4% in one replicate and absent from
+the other was not measured at 0% there; it was measured below the limit, which
+for a limit of 3% is no disagreement at all. And the pairs that reach the
+object were selected for clearing the limit, which makes pairs near it look
+more alike than they are. Giving the rule the caller's limit as
+`detectionLimit` models both.
+
+What happens to a site that one replicate did not call is your decision,
+through `requireBothDetected`. `TRUE`, the default, fails it, as the tolerance
+rule does. `FALSE` tests it, entering the silent replicate as a count somewhere
+below the limit.
+
+```{r qc-detection-limit}
+with_limit <- calcReplicateConcordance(whe_rep, overdispersion = 0.002,
+    detectionLimit = 0.03, requireBothDetected = FALSE)
+as.data.frame(with_limit)[with_limit$reported != "both",
+    c("pos", "alt1", "depth1", "alt2", "depth2", "depth_imputed",
+      "freq_diff", "p_value")]
+```
+
+Position 500 now has a p-value. Its statistic is 0.01: 40 of 1,000 reads is 4%,
+one point above the limit, and the silent replicate could have been anywhere
+below it. A difference that small is expected from sampling alone, and the
+p-value is large. `depth_imputed` is `TRUE` because the table of replicate 2 has
+no row for the site and so no depth; the median depth of the calls that
+replicate did make stands in for it.
+
+The default stays at `TRUE` because the test cannot show that a call is
+genuine. A p-value measures disagreement, and a call seen once, just above the
+limit, agrees perfectly well with a second replicate that missed it, whether it
+is a rare variant or an error.
+
+### What the two rules do to measured data
+
+The package's repository holds one data set in which the truth is known: a
+dilution series from Farjo et al. (2024), in which a sample of the Alpha lineage
+was spiked into another at five proportions and three template levels, and each
+mixture was sequenced twice. Sixteen substitutions mark the spiked-in sample.
+They are genuine and each has one frequency in both replicates, so every flag
+on them is a false one. Of the 171 marker pairs that both replicates reported:
+
+| Rule | Markers flagged |
+|---|---|
+| Fixed tolerance, 2 points | 70 (41%) |
+| Fixed tolerance, 5 points, the default | 14 (8%) |
+| Binomial test, p at most 0.05 | 141 (82%) |
+| Beta-binomial test, p at most 0.05 | 7 (4%) |
+
+The beta-binomial test of each mixture used an overdispersion estimated from
+the other mixtures of its template level, so it was not fitted to the pairs it
+judged, and after adjustment across sites it flagged none. The overdispersion
+of the markers rose with the cycle threshold, from 0.0013 at Ct 23.6 to 0.0079
+at Ct 28, which is the template effect described above. The binomial test is in
+the package for this comparison and for nothing else.
+
+The same data set shows the limit of the test. Twenty-three markers were
+reported by one replicate only; the default fails all of them, and with
+`requireBothDetected = FALSE` and the limit the test flags one. But among the
+calls that are not markers, 92% of those reported by both replicates were also
+reported by at least two libraries of other mixtures of the same template
+level, against 7% of those reported by one. Most calls that only one replicate
+reports are not reproducible, and no p-value distinguishes the few that are.
+These figures are from one dilution series of one laboratory;
+`inst/scripts/analyse_replicate_data.R` in the repository computes them, and
+`inst/scripts/benchmark_concordance.R` the simulations that go with them.
 
 ## Masking primer sites
 
@@ -801,17 +1079,18 @@ detectCrossContamination(whe_c, runCol = "run")
 Two events are reported, and the column to read is `freq_ratio`, the sink
 frequency over the source frequency. The first event, position 100 at 80% in
 sample A and 1% in sample B, has a ratio of 0.0125, within the 0.1% to 2% range
-typical of index hopping on Illumina platforms, so it is a plausible
-contaminant. The second, at 0.125, is several times the upper end of that range
-and is more likely a genuine shared variant. The function suggests; it does not
-decide, and a real study would set its own criteria on this table.
+that the function's help page gives for index hopping on Illumina platforms
+(Costello et al. 2018), so it is a plausible contaminant. The second, at 0.125,
+is several times the upper end of that range and is more likely a genuine shared
+variant. The function suggests; it does not decide, and a real study would set
+its own criteria on this table.
 
 ## Putting the steps together
 
-Every function in the package takes the object as its first argument, so steps
-compose with R's native pipe, and the composed pipeline reads in the order it
-runs. This is also the shape in which quality control actually removes rows,
-since the masking and the extraction happen together.
+The flagging functions take the object as their first argument and return it,
+so steps compose with R's native pipe, and the composed pipeline reads in the
+order it runs. This is also the shape in which quality control actually removes
+rows, since the masking and the extraction happen together.
 
 ```{r qc-pipe}
 result <- whe |>
@@ -979,8 +1258,8 @@ Watterson's theta of 1.8e-03 uses its median depth of 1,600 as the sample size
 and is the uncapped value the neutrality section below sets against a capped
 one. Shannon entropy and Simpson's index are summed over sites rather than
 averaged, so values above 1 are expected and they are not comparable across
-genomes of different length. These are synthetic fixtures: 14 iSNVs in 1,000
-bases is denser than any real within-host population, and the numbers show the
+genomes of different length. These are synthetic fixtures, 14 iSNVs on a
+reference of 1,000 bases written to exercise the code, and the numbers show the
 shape of the output only.
 
 ## Checking an estimate for plausibility
@@ -1055,8 +1334,7 @@ still have quite different populations: one may have many rare variants and the
 other a few intermediate ones. The **site frequency spectrum** is the
 distribution that tells them apart, a histogram of allele frequencies across
 sites. It is the quantity the neutrality statistics are computed from, so
-building it once and reusing it is both clearer and cheaper than recomputing
-summaries separately.
+building it once and reusing it keeps every summary on the same bins.
 
 `buildSFS()` constructs a `WithinHostSFS` object for one sample. Two choices
 define it. The first is folding. A **folded** spectrum bins the **minor allele
@@ -1205,11 +1483,11 @@ relative to the number of sites in these hand-written fixtures. Always read D
 next to `n_sites`: a D computed from 10 sites is a description of 10 numbers,
 not a test. These fixtures are synthetic, and their frequencies were written by
 hand across the whole range from 4% to 45%, which is exactly what produces a
-positive D, so the sign here is a property of how the file was written. In real
-within-host data negative values are the common case, and negative D is expected
-both under purifying selection and after a bottleneck, so the statistic cannot
-distinguish them. Report D as a description of the spectrum, not as a test with
-a p-value.
+positive D, so the sign here is a property of how the file was written. In the
+data of Bendall et al. (2023), which the README figures use, most of the samples
+with enough calls have a negative D, and negative D is expected both under
+purifying selection and after a bottleneck, so the statistic cannot distinguish
+them. Report D as a description of the spectrum, without a p-value.
 
 ## Statistics from a spectrum, including Fay and Wu's H
 
@@ -1485,8 +1763,8 @@ counts are modelled with a fixed error probability of half the detection
 threshold, and the recipient's detection threshold is not integrated out.
 `"presence_absence"` uses only whether each donor variant was detected in the
 recipient, through the probability 1 minus (1 minus frequency) to the power Nb,
-which discards the recipient's frequencies and so is robust to their being
-poorly estimated. `"wright_fisher"` is a heuristic score rather than a
+which discards the recipient's frequencies and so does not depend on how well
+they are estimated. `"wright_fisher"` is a heuristic score rather than a
 likelihood, and says so with a message when it runs. The presence-absence
 estimator is shown here because it needs the least from the data.
 
@@ -1593,16 +1871,18 @@ interval before taking it seriously.
 
 ## Flagging temporally inconsistent sites
 
-A genuine within-host variant arises from replication and should persist across
-consecutive samples, or change smoothly. A variant seen at one timepoint at 5%
-and absent at every other is more likely an artefact of library preparation or
-base calling. `flagTemporalInconsistency()` classifies each site within each
-host as persistent or transient, flags the transient ones, and records the step
-in the log. A site is persistent when it is detected at `minTimepoints` distinct
-timepoints, optionally requiring them to be consecutive; technical replicates
-taken at one timepoint count once. Note what this cannot distinguish: a site
-also goes undetected on a day when its depth was too low or its frequency left
-the detection window, so a variant that goes to fixation can look transient.
+A within-host variant that arises by replication can be expected to persist
+across consecutive samples, or to change smoothly. A variant seen at one
+timepoint at 5% and absent at every other may be an artefact of library
+preparation or base calling, or a variant that the other samples missed, and
+either way deserves a second look. `flagTemporalInconsistency()` classifies each
+site within each host as persistent or transient, flags the transient ones, and
+records the step in the log. A site is persistent when it is detected at
+`minTimepoints` distinct timepoints, optionally requiring them to be
+consecutive; technical replicates taken at one timepoint count once. Note what
+this cannot distinguish: a site also goes undetected on a day when its depth was
+too low or its frequency left the detection window, so a variant that goes to
+fixation can look transient.
 
 ```{r longitudinal-temporal}
 gr_t <- GRanges("seg1", IRanges::IRanges(c(100, 200, 300), width = 1))
@@ -1689,9 +1969,9 @@ The pair shares 2 sites, each caller has 1 of its own, and the Jaccard index is
 2 over 4, 0.5. A value near 1 means the callers see the same variants and a
 consensus costs little; a value near 0 means they disagree about nearly
 everything, and then the consensus is not a cleaned-up call set but a third,
-smaller one whose properties neither caller's validation covers. With real data
-expect Jaccard values well below 1 at low frequencies, which is the whole reason
-this check exists. `benchmarkCallers()` extends the comparison with precision,
+smaller one whose properties neither caller's validation covers. Callers do
+disagree on real data (Roder et al. 2023), which is the reason this check
+exists. `benchmarkCallers()` extends the comparison with precision,
 recall and F1 when a truth set is available.
 
 # Statistics
@@ -1724,9 +2004,9 @@ either side of that floor. Report the group sizes with any permutation result.
 ## The frequency spectrum of an object
 
 A table of frequencies hides the shape of a distribution, and the shape is what
-tells a plausible call set from an implausible one: within-host data should show
-many low-frequency variants and few intermediate ones, so a flat or top-heavy
-histogram is a reason to look at depth and thresholds. `plotFrequencySpectrum()`
+tells a plausible call set from an implausible one. In the data of Bendall et
+al. (2023) most concordant calls lie below 10%, so a flat or top-heavy histogram
+is a reason to look at depth and thresholds. `plotFrequencySpectrum()`
 draws that histogram from the passing calls and returns a `ggplot` object, which
 can be modified like any other.
 
@@ -1839,10 +2119,10 @@ variant.
 Every example so far has been synthetic. This section runs the workflow on real
 SARS-CoV-2 iSNV calls from Bendall et al. (2023), who sequenced household
 transmission pairs in duplicate. The package ships both technical replicates of
-two samples from household HH6 as iVar tables, four of the study's 159 calls,
-and this section uses the first replicate of each. These are real but very
-small, two calls per sample, so they illustrate the workflow rather than
-reproduce the study. The study's repository,
+two samples from household HH6 as iVar tables, four of the study's 159 calls.
+This section uses the first replicate of each, and compares the two replicates
+at its end. These are real but very small, two calls per sample, so they
+illustrate the workflow rather than reproduce the study. The study's repository,
 github.com/lauringlab/SARS-CoV-2_VOC_transmission_bottleneck, states no licence,
 so the four files are reproduced as a short excerpt attributed to the paper and
 to that repository; `inst/scripts/README.md` in the installed package gives
@@ -1974,6 +2254,45 @@ variant that reached fixation in the recipient also counts as not shared; and in
 is easily recorded as absence of sharing. Bendall et al. (2023) report the
 bottleneck estimates for this cohort; these counts describe detection.
 
+## The replicates
+
+Each of the two samples was sequenced twice, and the second replicates have not
+been used so far. Reading all four files with a `replicate_group` puts the
+replicate comparison of the quality-control section on real calls.
+
+```{r case-replicates}
+hosts <- c("MHM1143", "MHM1184")
+replicate_files <- system.file("extdata",
+    paste0(rep(hosts, each = 2), "_rep", 1:2, ".tsv"),
+    package = "WithinHostExperiment")
+whe_reps <- readWithinHostTable(replicate_files, format = "ivar",
+    colData = S4Vectors::DataFrame(
+        sample_id = paste0(rep(hosts, each = 2), "_rep", 1:2),
+        replicate_group = rep(hosts, each = 2)))
+shown <- c("pos", "replicate_group", "alt1", "depth1", "alt2", "depth2",
+           "freq_diff", "p_value")
+as.data.frame(calcReplicateConcordance(whe_reps, method = "binomial",
+    detectionLimit = 0.02))[, shown]
+as.data.frame(calcReplicateConcordance(whe_reps, overdispersion = 0.001,
+    detectionLimit = 0.02))[, shown]
+```
+
+Both replicates reported all four calls, as they did every call of the study's
+table, whose lower limit of 2% is given as `detectionLimit`. The call at
+position 24933 differs by 2.06 percentage points between the replicates of
+MHM1143. A tolerance of two points, the one the README figures draw, therefore
+flags it, and the package's default of five does not. The first table is the
+binomial test, which sides with the two-point tolerance: a p-value of 0.008.
+The second allows the libraries an overdispersion of 0.001, and there the same
+difference has a p-value of 0.12. Which reading is right
+turns on the overdispersion, and four calls cannot settle it: the value used
+here is of the size the dilution series of the quality-control section gave at
+its highest template level, and is an assumption for these samples. The same
+holds for the study's calls as a whole, which is why
+`inst/scripts/concordance_benchmark/benchmark_results.md` reports how many of
+them a rule flags as a function of the overdispersion and gives no single
+count.
+
 # Other pathogens
 
 Nothing in the workflow is specific to SARS-CoV-2. To show that, we run the same
@@ -2014,9 +2333,9 @@ it is not for a coronavirus. The estimate is still from a fixture.
 
 ## HIV-1
 
-HIV-1 sits at the other end of the scale, with within-host populations an order
-of magnitude more diverse than a respiratory virus, and here a 1,000-base window
-of the `pol` region stands for one.
+HIV-1 sits at the other end of the scale, and the package's plausibility range
+for its nucleotide diversity is set ten times higher than the range for
+influenza. Here a 1,000-base window of the `pol` region stands for it.
 
 ```{r pathogen-hiv}
 hiv_file <- system.file("extdata", "test_hiv_sample.tsv",
@@ -2038,11 +2357,10 @@ deliberately rather than leaving it at its default.
 
 ## Mycobacterium tuberculosis
 
-Tuberculosis is the opposite case: a 4.4-megabase genome with very little
-within-host variation, so the per-site diversity is small not because few
-variants were found but because they are divided by a large genome. The fixture
-names its sequence `Rv0001`, and the length recorded under that name is the
-4,411,532 bases of the whole genome.
+Tuberculosis is the opposite case: a 4.4-megabase genome, so that per-site
+diversity is small because whatever variants are found are divided by a large
+genome. The fixture names its sequence `Rv0001`, and the length recorded under
+that name is the 4,411,532 bases of the whole genome.
 
 ```{r pathogen-tb}
 tb_file <- system.file("extdata", "test_tb_sample.tsv",
@@ -2093,18 +2411,309 @@ even under neutrality, so a negative value carries no such reading; either
 reading of D needs far more sites than these fixtures hold, and the
 deep-sequencing caveats above apply to all of them.
 
+# Large call sets
+
+The object is dense. Every assay is a matrix with a row for each site and a
+column for each sample, and the sites are the union over all samples, so a
+site that one sample reports costs a cell in every sample. Within-host variants
+are mostly private to a host, so sites accumulate as samples are added, and
+memory grows faster than the number of samples.
+
+The table gives what was measured on simulated studies of 60 variant sites per
+sample, each sample sequenced twice, in one R process on one core
+(`inst/scripts/measure_scaling.R` in the repository, which also records the
+machine). The figures are meant for planning.
+
+| Samples | Files | Sites | Object in memory | Reading | Beta-binomial test |
+|---|---|---|---|---|---|
+| 25 | 50 | 1,354 | 1.6 MB | 0.1 s | 3.2 s |
+| 100 | 200 | 5,302 | 24.5 MB | 0.4 s | 12 s |
+| 400 | 800 | 20,785 | 382 MB | 3.5 s | 49 s |
+| 1,600 | 3,200 | 76,337 | 5.5 GB | 13 s | 202 s |
+
+The object takes 24 bytes for a site in a sample, over its five assays. Reading
+takes little of the time, and memory sets the limit: the steps that follow need
+room to work in, and flagging and testing the largest of these objects took R to
+a peak of about 15 GB, nearly three times its size. The
+beta-binomial test, of every pair that both replicates reported, took under
+three seconds for a thousand pairs at these depths of about 3,000 reads; it
+takes longer at greater depth, since a p-value sums over the counts a
+replicate could have shown.
+
+A large study is easier to handle in batches. The thresholds and the fixed
+tolerance work within a sample and its replicates, and transmission analysis
+within a pair, so a study can be held as a list of objects, one for each
+sequencing run or household, and those steps give the same flags as on the
+whole. The sampling rule is the exception: it adjusts its p-values across all
+the sites of the object it is applied to, so applied to a batch it adjusts
+within the batch. Either take the batch as the unit and report that, or run
+`calcReplicateConcordance()` on each batch and adjust the p-values of all of
+them together. Within a batch a site that none of its samples calls is dead
+weight and can go. The object simulated in the quality-control section serves
+as the study.
+
+```{r large-batches}
+groups <- unique(simulated$replicate_group)
+batch <- simulated[, simulated$replicate_group %in% groups[1:5]]
+called <- rowSums(!is.na(SummarizedExperiment::assay(batch, "altFreq"))) > 0
+batch <- batch[called, ]
+dim(simulated)
+dim(batch)
+```
+
+The study has 60 sites in 30 columns. The batch of five samples keeps their ten
+columns and the 20 sites they call, a ninth of the cells.
+
+It is the peak that has to fit in memory: allow about three times the object's
+size, or work batch by batch.
+
+It also pays to estimate the overdispersion once. A rule made with
+`overdispersion = NA` estimates the value from every pair of the object each
+time it is applied, and the estimate is the slow step of the replicate check:
+about 55 seconds for a thousand pairs here, against under three for testing
+them. In our simulations 150 pairs already put four estimates in five within a
+third of the true value, so estimate it on some of the samples and give the
+rule the result.
+
+```{r large-overdispersion}
+some <- simulated[, simulated$replicate_group %in% groups[1:10]]
+rho <- estimateOverdispersion(some, nBoot = 0)$overdispersion
+rule <- ConcordanceRule(method = "betabinom", overdispersion = rho)
+checked <- flagISNV(simulated, ISNVFilter(replicateConc = rule))
+tail(qcLog(checked), 5)[, c("parameter", "value", "n_flagged")]
+```
+
+The value estimated from ten samples is written into the log next to the count
+of flags, as any value given to the rule is. The samples it came from are not
+recorded, so note them.
+
+# Troubleshooting: from import to quality-control flags
+
+The functions of this package are written to stop with an error where going on
+would return something that looks like a result and is not one. This section
+collects the messages most often met between reading files and flagging calls.
+Each is produced here by the call that causes it, so what you see is what the
+package prints; `explain()` only catches the message so that the vignette can
+go on.
+
+```{r trouble-helper}
+explain <- function(expr) {
+    show <- function(kind, cond)
+        cat(strwrap(paste0(kind, ": ", conditionMessage(cond)), width = 76,
+                    exdent = 4), sep = "\n")
+    tryCatch({
+        expr
+        cat("(no message)\n")
+    }, error = function(e) show("Error", e),
+    warning = function(w) show("Warning", w))
+    invisible(NULL)
+}
+```
+
+## Reading files
+
+**A path that is wrong.** The import functions check every path before they
+read any file, and name the ones they cannot find.
+
+```{r trouble-path}
+explain(readWithinHostTable("results/sample_1.tsv", format = "ivar"))
+```
+
+Give paths relative to the working directory, or build them with
+`file.path()`; `file.exists()` on the vector of paths shows at once which are
+wrong.
+
+**A table that is not in the format named.** `format = "ivar"` expects iVar's
+own column names, in capitals. A table saved from a spreadsheet, or written by
+another caller, has others.
+
+```{r trouble-columns}
+other <- tempfile(fileext = ".tsv")
+write.table(data.frame(chrom = "seg", position = 10, ref = "A", alt = "G"),
+    other, sep = "\t", quote = FALSE, row.names = FALSE)
+explain(readWithinHostTable(other, format = "ivar"))
+```
+
+The message lists the columns that are missing. A table with the columns
+`chrom`, `pos`, `ref`, `alt`, `aaf` and `depth` is read with
+`format = "generic"`; anything else needs its columns renamed first.
+
+**A sample table that does not match the files.** `colData` has one row per
+file, in the order of the files, and a column `sample_id`.
+
+```{r trouble-coldata}
+explain(readWithinHost(c(rep1, rep2),
+    colData = S4Vectors::DataFrame(sample_id = "rep1"), caller = "ivar"))
+explain(readWithinHost(c(rep1, rep2),
+    colData = S4Vectors::DataFrame(id = c("rep1", "rep2")), caller = "ivar"))
+```
+
+## Applying a filter
+
+**Something that is not a filter.** `flagISNV()` takes an `ISNVFilter`, and a
+list of thresholds is not one.
+
+```{r trouble-filter}
+explain(flagISNV(whe, filter = list(minDepth = 200)))
+explain(flagISNV(whe, minDepth = 200))
+```
+
+The second call is the commoner slip: a threshold given to `flagISNV()` itself
+would once have been ignored without a word, so any argument besides the
+object and the filter is now an error. Build the filter with `ISNVFilter()`.
+
+**A replicate rule with no replicates to compare.** A rule needs a
+`replicate_group` column in `colData`, with at least one value shared by two
+samples.
+
+```{r trouble-groups}
+explain(flagISNV(whe, ISNVFilter(replicateConc = ConcordanceRule())))
+```
+
+`whe` holds a donor and a recipient, which are not replicates of each other, so
+there is nothing for the rule to do. Where some samples
+have replicates and others do not, the rule is applied to those that have, and a
+warning names the rest.
+
+## The sampling rule
+
+**No read depths.** The test compares counts, so an object that holds
+frequencies alone cannot be tested.
+
+```{r trouble-depth}
+freq_only <- WithinHostExperiment(
+    assays = list(altFreq = cbind(r1 = c(0.10, 0.20), r2 = c(0.12, 0.31))),
+    rowRanges = GRanges("seg", IRanges::IRanges(c(10, 20), width = 1)),
+    colData = S4Vectors::DataFrame(sample_id = c("r1", "r2"),
+                                   replicate_group = c("g", "g")))
+explain(calcReplicateConcordance(freq_only, overdispersion = 0.002))
+```
+
+Import the depth with the calls: iVar tables and VCFs carry it, and a generic
+table has it in its `depth` column. The tolerance rule needs no depth and still
+applies.
+
+**Too few pairs to estimate the overdispersion from.** With no
+`overdispersion` the rule estimates one from the object, and refuses when there
+are fewer than twenty pairs.
+
+```{r trouble-pairs}
+explain(flagReplicateDiscordance(whe_rep, method = "betabinom"))
+```
+
+Give a value, as the message says: one estimated with
+`estimateOverdispersion()` on a larger set of replicates sequenced by the same
+protocol is the natural source.
+
+**A site that one replicate did not call, and no detection limit.** With
+`requireBothDetected = FALSE` such a site is to be tested, but without the
+caller's limit there is nothing to test it against.
+
+```{r trouble-limit}
+explain(flagReplicateDiscordance(whe_rep, method = "betabinom",
+    overdispersion = 0.002, requireBothDetected = FALSE))
+```
+
+This one is a warning, and the result is returned with that site unflagged. Set
+`detectionLimit` to the lowest frequency your caller reports, or leave
+`requireBothDetected` at `TRUE`.
+
+**An argument the method does not use.** Each method has its own settings, and
+one given to the wrong method is refused, not ignored.
+
+```{r trouble-method}
+explain(ConcordanceRule(freqTolerance = 0.02, method = "betabinom"))
+explain(ConcordanceRule(overdispersion = 0.002))
+```
+
+## Ranges that do not match the sites
+
+**Sequence names that differ.** Primer intervals, gene ranges and coding
+sequences are matched to sites by sequence name, and files from different
+sources name the same genome differently.
+
+```{r trouble-seqnames}
+elsewhere <- GRanges("NC_045512.2", IRanges::IRanges(start = 40, width = 25))
+explain(flagPrimerSites(whe, elsewhere))
+```
+
+The message prints both sets of names and says how to rename one of them. A
+mismatch left alone would flag nothing and look like a clean result, which is
+why it is an error.
+
+## Reading the result
+
+Some features of a flagged object are easy to misread, though none is an error:
+
+-   `n_passed` in `qcLog` counts cells of the `qcPass` matrix, including the
+    cells where a sample made no call. `qcSummary()` counts calls.
+-   `passedISNV()` keeps a site when any sample passed at it, so the number of
+    rows often does not change.
+-   A replicate rule flags a site in every replicate of the sample, including a
+    replicate whose own call looked normal: the disagreement belongs to
+    the site.
+
+# Handing results to other packages
+
+The object is a `RangedSummarizedExperiment`, so a package that takes one takes
+this one as it is, with `qcPass` as one more assay. For everything else the
+routes are below, each shown in the section named.
+
+| Wanted downstream | Call | Shown under |
+|---|---|---|
+| A table of calls, for `ggplot2`, `dplyr` or a model | `as(x, "data.frame")` | Converting to other containers |
+| A `VRanges`, for `r BiocStyle::Biocpkg("VariantAnnotation")` and what builds on it | `as(x, "VRanges")` | Converting to other containers |
+| Donor and recipient frequencies of a pair, for a bottleneck estimator | `asViralBottleneckInput()`, `exportPairFrequencies()` | Exporting for other tools |
+| One sequence per sample, for alignment and phylogenetics | `consensusSequences()` | Consensus sequences for between-host comparison |
+| A site frequency spectrum | `buildSFS()` | Building a spectrum |
+| The replicate comparison, site by site | `calcReplicateConcordance()` | Judging replicates against a sampling model |
+
+Before handing results on, decide whether flagged calls should go with them.
+The coercions take every call, flagged or not, and carry `qcPass` as a column,
+so the choice is explicit.
+
+```{r handover}
+is(quick, "RangedSummarizedExperiment")
+calls <- as(quick, "data.frame")
+table(passed = calls$qcPass)
+head(calls[calls$qcPass, c("chrom", "position", "ref", "alt", "sample_id",
+                           "altFreq", "totalDepth")], 3)
+```
+
+The first line confirms the inheritance mentioned at the start of this section.
+Of the 31 calls of the two replicates read in the quick start, 24 passed and 7
+were flagged, and the subset keeps the 24. Keep the record of how the calls were
+chosen as well. `qcLog()` is an ordinary `DataFrame`: written out next to the
+exported table, it records the thresholds that produced the calls.
+
+```{r handover-log}
+log_file <- file.path(tempdir(), "qc_log.csv")
+utils::write.csv(as.data.frame(qcLog(quick)), log_file, row.names = FALSE)
+nrow(utils::read.csv(log_file))
+```
+
+Six rows, the six steps that `flagISNV()` recorded.
+
 # Scope and limitations
 
 This package operates at the level of individual single nucleotide variants. It
 does not perform the following, and we list them so that the boundary is
 explicit rather than discovered.
 
+**Deciding whether a call is genuine.** Replicate agreement, by a tolerance or
+by the sampling model, measures whether two libraries give the same frequency.
+An error that both libraries make agrees with itself, and in the dilution
+series of Farjo et al. (2024) the frequencies of markers that share one true
+frequency differed more from one another within a library than each did
+between replicates. Two libraries can agree and both be wrong, so a large
+p-value does not show that a call is real.
+
 **Haplotype phasing and quasispecies reconstruction.** Knowing which variants
 travel together on the same genome requires read-level analysis of alignments,
 which is outside what a `RangedSummarizedExperiment` of per-site calls can
 express. For haplotype-aware analysis consider CliqueSNV (Knyazev et al. 2021)
-or ShoRAH (Zagordi et al. 2011). Their output can be imported here for
-downstream diversity and quality-control work.
+or ShoRAH (Zagordi et al. 2011); this package has no importer for their
+output.
 
 **Telling co-infection from within-host diversity.** Two distinct infecting
 lineages and one diversifying lineage can produce similar per-site frequency
@@ -2125,7 +2734,7 @@ Simulation that models the read-sampling process is the rigorous route.
 
 **Validating the estimators.** Nothing in this vignette validates any estimator.
 The fixtures are synthetic, the real example is two samples, and the
-plausibility ranges are heuristics of the package's own. Where a number is
+plausibility ranges are the package's own heuristics. Where a number is
 wanted for comparison, the package's figure script computes it from the public
 data and records it.
 
@@ -2247,15 +2856,41 @@ Bendall EE, Callear AP, Getz A, et al. (2023). Rapid transmission and tight
 bottlenecks constrain the evolution of highly transmissible SARS-CoV-2 variants.
 *Nature Communications* 14:272.
 
+Benjamini Y, Hochberg Y (1995). Controlling the false discovery rate: a
+practical and powerful approach to multiple testing. *Journal of the Royal
+Statistical Society Series B* 57:289-300.
+
 Bull RA, Adikari TN, Ferguson JM, et al. (2020). Analytical validity of nanopore
 sequencing for rapid SARS-CoV-2 genome analysis. *Nature Communications*
 11:6272.
+
+Costello M, Fleharty M, Abreu J, et al. (2018). Characterization and remediation
+of sample index swaps by non-redundant dual indexing on massively parallel
+sequencing platforms. *BMC Genomics* 19:332.
+
+Farjo M, Koelle K, Martin MA, et al. (2024). Within-host evolutionary dynamics
+and tissue compartmentalization during acute SARS-CoV-2 infection. *Journal of
+Virology* 98:e01618-23.
 
 Fay JC, Wu CI (2000). Hitchhiking under positive Darwinian selection. *Genetics*
 155:1405-1413.
 
 Fu YX (1997). Statistical tests of neutrality of mutations against population
 growth, hitchhiking and background selection. *Genetics* 147:915-925.
+
+Garrison E, Marth G (2012). Haplotype-based variant detection from short-read
+sequencing. arXiv:1207.3907.
+
+Gerstung M, Beisel C, Rechsteiner M, et al. (2012). Reliable detection of
+subclonal single-nucleotide variants in tumour cell populations. *Nature
+Communications* 3:811.
+
+Grubaugh ND, Gangavarapu K, Quick J, et al. (2019). An amplicon-based sequencing
+framework for accurately measuring intrahost virus diversity using PrimalSeq and
+iVar. *Genome Biology* 20:8.
+
+Illingworth CJR, Roy S, Beale MA, et al. (2017). On the effective depth of viral
+sequence data. *Virus Evolution* 3:vex030.
 
 Knyazev S, Tsyvina V, Shankar A, et al. (2021). Accurate assembly of minority
 viral haplotypes from next-generation sequencing through efficient noise
@@ -2279,6 +2914,10 @@ Nei M, Gojobori T (1986). Simple methods for estimating the numbers of
 synonymous and nonsynonymous nucleotide substitutions. *Molecular Biology and
 Evolution* 3:418-426.
 
+Ramazzotti D, Angaroni F, Maspero D, et al. (2021). VERSO: a comprehensive
+framework for the inference of robust phylogenies and the quantification of
+intra-host genomic diversity of viral samples. *Patterns* 2:100212.
+
 Roder AE, Johnson KEE, Knoll M, et al. (2023). Optimized quantification of
 intra-host viral diversity in SARS-CoV-2 and influenza virus sequence data.
 *mBio* 14:e01046-23.
@@ -2289,6 +2928,13 @@ an application to human influenza A virus. *Journal of Virology* 91:e00171-17.
 
 Tajima F (1989). Statistical method for testing the neutral mutation hypothesis
 by DNA polymorphism. *Genetics* 123:585-595.
+
+Tonkin-Hill G, Martincorena I, Amato R, et al. (2021). Patterns of within-host
+genetic diversity in SARS-CoV-2. *eLife* 10:e66857.
+
+Wilm A, Aw PPK, Bertrand D, et al. (2012). LoFreq: a sequence-quality aware,
+ultra-sensitive variant caller for uncovering cell-population heterogeneity from
+high-throughput sequencing datasets. *Nucleic Acids Research* 40:11189-11201.
 
 Wong B (2011). Points of view: color blindness. *Nature Methods* 8:441.
 

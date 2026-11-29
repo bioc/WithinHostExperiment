@@ -1,6 +1,6 @@
 Package: WithinHostExperiment
 Title: Within-Host Pathogen Variant QC, Diversity, and Bottleneck
-Version: 1.1.0
+Version: 1.1.1
 Authors@R:
     person("Cuiwei", "Gao", email = "48gaocuiwei@gmail.com",
            role = c("aut", "cre", "cph"),
@@ -8,12 +8,16 @@ Authors@R:
 Description: Provides a SummarizedExperiment-based container and
     workflow functions for analysing intra-host single nucleotide
     variants (iSNV) from pathogen deep sequencing data. Supports
-    replicate-aware quality control with full provenance tracking,
-    multi-caller import harmonisation, within-host diversity
-    quantification, and standardised export to transmission bottleneck
-    estimation tools. Designed as infrastructure that bridges upstream
-    variant callers (iVar, LoFreq, Freebayes) with downstream analysis
-    packages through a common data object with uncertainty-preserving QC.
+    replicate-aware quality control that flags calls without deleting
+    them and logs each step, multi-caller import harmonisation,
+    within-host diversity quantification, and export of donor and
+    recipient frequencies for transmission bottleneck estimation. The
+    agreement of technical replicates can be judged by a fixed tolerance
+    or against a beta-binomial sampling model that allows for read
+    depth, overdispersion between libraries and the caller's detection
+    limit. Calls from upstream variant callers (iVar, LoFreq,
+    Freebayes) are held in one data object that downstream analysis
+    packages can use.
 License: Artistic-2.0
 Depends: R (>= 4.6.0)
 Imports:
@@ -72,6 +76,7 @@ Collate:
     'longitudinal.R'
     'modeling.R'
     'neutrality.R'
+    'qc-concordance.R'
     'qc-filters.R'
     'qc-replicate.R'
     'qc-temporal.R'

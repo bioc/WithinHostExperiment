@@ -1,0 +1,47 @@
+Output of inst/scripts/reproduce_all.R, run from the package root on 29 November 2026
+with the working tree of version 1.1.1 (branch feat/betabinom-concordance).
+The log directory named below is a temporary one and is not kept.
+
+WithinHostExperiment: rebuild from raw data
+R version 4.6.1 (2026-06-24 ucrt) | Bioconductor 3.24
+logs: D:/Rt/WithinHostExperiment_reproduce
+
+[SKIP] 0 prepare_farjo_metadata    pass --download to run it
+[PASS] 1 inputs                    15 input file(s) match input_md5.csv
+[PASS] 2 install                   D:/Rt/WithinHostExperiment_reproduce/library
+[PASS] 3 prepare_lauring_data      14 file(s) unchanged
+[PASS] 4 create_test_data          12 file(s) unchanged
+[PASS] 4 fixtures, no generator    3 file(s) match make_extdata.R
+[PASS] 5 save_example_data         content identical   - committed file kept
+[PASS] 6 tests                     tests 517 expectations 1931 failed 0 errors 0 skipped 0
+[PASS] 7 generate_readme_figures   9 file(s) unchanged
+      vector copies in inst/scripts/readme_values/: fig1_replicate_qc.pdf, fig2_frequency_spectrum.pdf, fig3_qc_overview.pdf, fig4_diversity_landscape.pdf, fig5_evolutionary_analysis.pdf, fig6_consensus_validation.pdf
+[PASS] 8 fill_readme               1 file(s) unchanged
+[PASS] 9 verify_claims             completed
+
+ stage                     status
+ 0 prepare_farjo_metadata  SKIP
+ 1 inputs                  PASS
+ 2 install                 PASS
+ 3 prepare_lauring_data    PASS
+ 4 create_test_data        PASS
+ 4 fixtures, no generator  PASS
+ 5 save_example_data       PASS
+ 6 tests                   PASS
+ 7 generate_readme_figures PASS
+ 8 fill_readme             PASS
+ 9 verify_claims           PASS
+ detail
+ pass --download to run it
+ 15 input file(s) match input_md5.csv
+ D:/Rt/WithinHostExperiment_reproduce/library
+ 14 file(s) unchanged
+ 12 file(s) unchanged
+ 3 file(s) match make_extdata.R
+ content identical   - committed file kept
+ tests 517 expectations 1931 failed 0 errors 0 skipped 0
+ 9 file(s) unchanged
+ 1 file(s) unchanged
+ completed
+
+Every stage passed: the derived files rebuild from the raw data as committed.

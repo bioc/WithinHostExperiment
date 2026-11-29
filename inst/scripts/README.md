@@ -138,8 +138,51 @@ they are kept as they are rather than replaced by a new generator.
 | `verify_claims.R` | no | Ad hoc check that the documented capabilities run |
 | `reproduce_all.R` | no | Rebuilds every derived file from the raw data and checks each against the committed copy |
 | `readme_values/` | no | Values, checksums and session record of the last figure run, which `fill_readme.R` and `reproduce_all.R` read |
-| `real_data/` | no | Inputs for the figure script and for `prepare_lauring_data.R` |
+| `real_data/` | no | Inputs for the figure script, for `prepare_lauring_data.R` and for the replicate concordance benchmark |
+| `prepare_validation_data.R` | no | Fetches the inputs of the replicate concordance benchmark at pinned commits and checks them against recorded checksums; this one does need network access |
+| `benchmark_concordance.R` | no | Simulation benchmark of the three replicate criteria: fixed tolerance, binomial test, beta-binomial test |
+| `analyse_replicate_data.R` | no | The same three criteria on the dilution controls of Farjo *et al.* and on the calls of Bendall *et al.* |
+| `measure_scaling.R` | no | Times import and the replicate tests on simulated call sets of increasing size |
+| `check_against_rmutil.R` | no | Compares the beta-binomial probabilities and p-values of the test with the CRAN package rmutil, which the package does not otherwise use |
+| `plot_concordance_benchmark.R` | no | Draws the figures in `concordance_benchmark/figures/` from the tables the three scripts above record |
+| `write_benchmark_notes.R` | no | Fills `concordance_benchmark/benchmark_results.md` from those tables |
+| `concordance_benchmark/` | no | What the benchmark recorded: the results, the tables and session records behind them in `benchmark_values/`, and the figures |
 
 The entries marked "no" are excluded by `.Rbuildignore` and exist only
 in a clone of the repository. `README.md` in the package root has the
 inventory of `inst/scripts/real_data/`.
+
+## Data for the replicate concordance benchmark
+
+The benchmark scripts read three inputs beyond the two listed under the
+HH6 pair. `prepare_validation_data.R` fetches them into
+`inst/scripts/real_data/`, and none is in the built package.
+
+| Files | Upstream path | Commit | Licence |
+|-------|---------------|--------|---------|
+| `dilution_controls/*.ivar.tsv`, 30 iVar tables | `ivar_snpeff_outputs/dilution_output_tables/` of <https://github.com/BROOKELAB/SARS-CoV-2-within-host-evolution> | `fe34c8f5a8b08adeed102a0a854c5123258458eb` | MIT |
+| `ct_values.csv` | `Processed_data/ct_values.csv` of <https://github.com/lauringlab/SARS-CoV-2_VOC_transmission_bottleneck> | `23fbd7e257a1eeebe5c3da88e9b0f3320cfb8dab` | none stated |
+| `Nextclade_hhid.csv` | `Results/Nextclade_hhid.csv` of the same repository | the same | none stated |
+
+The dilution controls are fifteen mixtures of two SARS-CoV-2 samples,
+each sequenced twice, from Farjo *et al.* (2024); the upstream
+repository names the mixtures in its script `dilutioncontrol.R`, and
+`prepare_validation_data.R` writes that design, with the cycle
+threshold, the nominal proportion and the replicate of each table, to
+`dilution_controls/design.csv` after checking that the marker
+frequencies fall in the order the nominal proportions give. The MIT
+licence of that repository is kept beside the tables, in
+`real_data/LICENSE-BrookeLab.txt`. The other two tables are the N gene
+cycle thresholds and the Nextclade clades of the samples of
+Bendall *et al.* (2023).
+
+`real_data/validation_inputs_md5.csv` records the checksum of every one
+of these files with carriage returns removed, so that it is the same on
+every platform. `prepare_validation_data.R` and
+`analyse_replicate_data.R` both stop when a file does not match its
+record, and the session file of the analysis lists the checksums it
+found.
+
+Farjo M *et al.* (2024) Within-host evolutionary dynamics and tissue
+compartmentalization during acute SARS-CoV-2 infection. *Journal of
+Virology* 98:e01618-23. <https://doi.org/10.1128/jvi.01618-23>

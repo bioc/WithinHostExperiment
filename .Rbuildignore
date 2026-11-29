@@ -20,5 +20,13 @@
 ^inst/scripts/readme_values$
 ^inst/(?!(extdata|doc|scripts|CITATION)$)[^/]+$
 ^inst/scripts/reproduce_all\.R$
+^inst/scripts/prepare_validation_data\.R$
+^inst/scripts/benchmark_concordance\.R$
+^inst/scripts/analyse_replicate_data\.R$
+^inst/scripts/measure_scaling\.R$
+^inst/scripts/check_against_rmutil\.R$
+^inst/scripts/plot_concordance_benchmark\.R$
+^inst/scripts/write_benchmark_notes\.R$
+^inst/scripts/concordance_benchmark$
 ^\.mailmap$
 ^LICENSE\.md$

@@ -346,3 +346,29 @@ test_that("a sample with no calls gives zeros, not an error (was: missing value 
     ## Fu's Fs is undefined without a segregating site (was: 0)
     expect_identical(nt$fusFs[2], NA_real_)
 })
+
+test_that("compareDiversity runs a rank test between two groups and across three", {
+    set.seed(8)
+    freq <- matrix(stats::runif(60, 0.05, 0.45), nrow = 10,
+                   dimnames = list(NULL, paste0("s", 1:6)))
+    whe <- WithinHostExperiment(
+        assays = list(altFreq = freq),
+        rowRanges = GenomicRanges::GRanges("seg",
+            IRanges::IRanges(seq_len(10), width = 1)),
+        colData = S4Vectors::DataFrame(sample_id = colnames(freq),
+            two = rep(c("a", "b"), each = 3),
+            three = rep(c("a", "b", "c"), 2), row.names = colnames(freq)))
+    shannon <- calcDiversity(whe, indices = "shannon")$shannon
+    ## two groups of three samples: Wilcoxon's rank-sum test
+    two <- compareDiversity(whe, groupBy = "two", index = "shannon")
+    want <- stats::wilcox.test(shannon[1:3], shannon[4:6])
+    expect_identical(two$test, "wilcoxon")
+    expect_equal(unname(two$statistic), unname(want$statistic))
+    expect_equal(two$p_value, want$p.value)
+    ## three groups of two: the Kruskal-Wallis test
+    three <- compareDiversity(whe, groupBy = "three", index = "shannon")
+    want <- stats::kruskal.test(shannon ~ factor(rep(c("a", "b", "c"), 2)))
+    expect_identical(three$test, "kruskal")
+    expect_equal(unname(three$statistic), unname(want$statistic))
+    expect_equal(three$p_value, want$p.value)
+})

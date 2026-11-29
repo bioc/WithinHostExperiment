@@ -170,8 +170,12 @@ setMethod("flagISNV", "WithinHostExperiment",
                           sum(qc, na.rm = TRUE))
     }
 
-    ## ---- Step 6: Replicate concordance (only with a ConcordanceRule) ----
-    if (!is.null(rule)) {
+    ## ---- Step 6: Replicate concordance (only when replicateConc is set) ----
+    if (is(rule, "SamplingConcordanceRule")) {
+        res <- .flagBySamplingModel(whe, qc, rule)
+        qc <- res$qc
+        whe <- .logSamplingRule(whe, res, sum(qc, na.rm = TRUE))
+    } else if (!is.null(rule)) {
         tol <- slot(rule, "freqTolerance")
         both <- slot(rule, "requireBothDetected")
         res <- .flagDiscordantReplicates(colData(whe)$replicate_group,

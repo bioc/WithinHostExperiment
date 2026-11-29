@@ -1,0 +1,25 @@
+"step","samples","files","sites","calls","pairs","seconds","peak_mb","object_mb","seconds_per_1000_pairs"
+"read the tables",25,50,1354,2554,NA,0.14,765,1.6,NA
+"flagISNV, thresholds only",25,50,1354,2554,NA,0.09,748,NA,NA
+"replicates, fixed tolerance",25,50,1354,2554,NA,0.05,708,NA,NA
+"replicates, beta-binomial, both reported",25,50,1354,2554,1198,3.23,918,NA,2.7
+"replicates, beta-binomial, one may be silent",25,50,1354,2554,1356,3.61,922,NA,2.66
+"estimateOverdispersion, no interval",25,50,1354,2554,1198,65.47,834,NA,54.65
+"estimateOverdispersion, 200 resamples",25,50,1354,2554,1198,65.04,869,NA,54.29
+"read the tables",100,200,5302,9958,NA,0.39,952,24.5,NA
+"flagISNV, thresholds only",100,200,5302,9958,NA,0.12,870,NA,NA
+"replicates, fixed tolerance",100,200,5302,9958,NA,0.11,842,NA,NA
+"replicates, beta-binomial, both reported",100,200,5302,9958,4620,12.04,919,NA,2.61
+"replicates, beta-binomial, one may be silent",100,200,5302,9958,5338,14.5,922,NA,2.72
+"estimateOverdispersion, no interval",100,200,5302,9958,4620,260.52,880,NA,56.39
+"estimateOverdispersion, 200 resamples",100,200,5302,9958,4620,260.27,882,NA,56.34
+"read the tables",400,800,20785,40066,NA,3.48,1361,381.5,NA
+"flagISNV, thresholds only",400,800,20785,40066,NA,1.97,1655,NA,NA
+"replicates, fixed tolerance",400,800,20785,40066,NA,0.55,1743,NA,NA
+"replicates, beta-binomial, both reported",400,800,20785,40066,18656,49.12,2142,NA,2.63
+"replicates, beta-binomial, one may be silent",400,800,20785,40066,21410,55.31,2160,NA,2.58
+"read the tables",1600,3200,76337,160477,NA,12.58,7926,5594.5,NA
+"flagISNV, thresholds only",1600,3200,76337,160477,NA,10.19,13744,NA,NA
+"replicates, fixed tolerance",1600,3200,76337,160477,NA,6.56,15328,NA,NA
+"replicates, beta-binomial, both reported",1600,3200,76337,160477,74696,202.22,15741,NA,2.71
+"replicates, beta-binomial, one may be silent",1600,3200,76337,160477,85781,229.64,15741,NA,2.68

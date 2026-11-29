@@ -15,3 +15,11 @@ inst/doc/
 # re-running it; the vector copies of the figures are not.
 inst/scripts/readme_values/*.pdf
 readme_figure_output/
+# The tables and figures of the replicate benchmark under
+# inst/scripts/concordance_benchmark are tracked for the same reason; the
+# vector copies of the figures and the output of a smoke test (--quick)
+# are not.
+inst/scripts/concordance_benchmark/figures/*.pdf
+inst/scripts/concordance_benchmark/figures/quick_*
+inst/scripts/concordance_benchmark/benchmark_values/quick_*
+tests/testthat/_problems/

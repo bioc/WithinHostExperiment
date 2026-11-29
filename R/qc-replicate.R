@@ -21,6 +21,17 @@ NULL
 #'   \code{freqTolerance} of 1 or more with \code{requireBothDetected =
 #'   FALSE} would flag nothing, since frequencies lie in [0, 1], and is an
 #'   error, as it is for a \code{\linkS4class{ConcordanceRule}}.
+#' @param method Character. \code{"fixed"} (default) flags a difference
+#'   above \code{freqTolerance}. \code{"binomial"} and \code{"betabinom"}
+#'   flag a difference larger than sampling at the two read depths
+#'   explains, without and with overdispersion.
+#' @param alpha,overdispersion,detectionLimit For the two sampling
+#'   methods: the false discovery rate at which sites are flagged
+#'   (default: 0.05), the overdispersion of the beta-binomial model
+#'   (default: \code{NA}, estimated from the object's pairs) and the
+#'   lowest frequency the caller reports (default: \code{NA}, none). See
+#'   \code{\link{ConcordanceRule}} and
+#'   \code{\link{calcReplicateConcordance}}.
 #'
 #' @return A \code{\linkS4class{WithinHostExperiment}} with updated
 #'   \code{qcPass} and \code{qcLog}.
@@ -39,13 +50,29 @@ NULL
 #' detection in both replicates); use \code{requireBothDetected =
 #' TRUE} with \code{freqTolerance = Inf} to achieve this.
 #'
+#' The fixed tolerance is an empirical rule: the sampling spread of a
+#' difference in frequency depends on the two read depths and on the
+#' frequency, and no single tolerance fits all of them. With
+#' \code{method = "binomial"} or \code{"betabinom"} the function computes,
+#' for every site and pair of replicates, the p-value that
+#' \code{\link{calcReplicateConcordance}} describes, adjusts the p-values
+#' across all sites and replicate groups by the method of Benjamini and
+#' Hochberg, and flags the sites at or below \code{alpha}, in all samples
+#' of the group. It needs a \code{totalDepth} assay. \code{qcLog} then
+#' holds five rows: the count against \code{method}, and \code{alpha}, the
+#' overdispersion used, estimated or given, \code{detectionLimit} and
+#' \code{requireBothDetected} as settings. The p-values themselves are
+#' returned by \code{\link{calcReplicateConcordance}}, not stored.
+#'
 #' @references
 #' Roder AE et al. (2023). Optimized quantification of intra-host
 #' viral diversity in SARS-CoV-2 and influenza virus sequence data.
 #' \emph{mBio} 14:e01046-23.
 #' \doi{10.1128/mbio.01046-23}
 #'
-#' @seealso \code{\link{flagISNV}} for standard QC filtering.
+#' @seealso \code{\link{flagISNV}} for standard QC filtering,
+#'   \code{\link{calcReplicateConcordance}} for the test behind the two
+#'   sampling methods.
 #'
 #' @export
 #' @examples
@@ -59,20 +86,39 @@ NULL
 #'         replicate_group = c("donor_reps", "donor_reps"),
 #'         replicate_id = c("1", "2")),
 #'     caller = "ivar")
-#' whe <- flagReplicateDiscordance(whe, freqTolerance = 0.05)
-#' qcLog(whe)
+#' fixed <- flagReplicateDiscordance(whe, freqTolerance = 0.05)
+#' qcLog(fixed)
+#'
+#' ## The same replicates against a beta-binomial sampling model
+#' model <- flagReplicateDiscordance(whe, method = "betabinom",
+#'     overdispersion = 0.002)
+#' qcLog(model)
 flagReplicateDiscordance <- function(whe, freqTolerance = 0.05,
-                                     requireBothDetected = TRUE) {
+                                     requireBothDetected = TRUE,
+                                     method = c("fixed", "binomial",
+                                                "betabinom"),
+                                     alpha = 0.05,
+                                     overdispersion = NA_real_,
+                                     detectionLimit = NA_real_) {
     if (!is(whe, "WithinHostExperiment"))
         stop("'whe' must be a WithinHostExperiment object.")
-    if (!is.numeric(freqTolerance) || length(freqTolerance) != 1L ||
-        is.na(freqTolerance) || freqTolerance <= 0)
-        stop("'freqTolerance' must be a single positive number.")
+    method <- match.arg(method)
+    if (method == "fixed") {
+        .refuseSamplingArgs(c(alpha = !missing(alpha),
+                              overdispersion = !missing(overdispersion),
+                              detectionLimit = !missing(detectionLimit)))
+        if (!is.numeric(freqTolerance) || length(freqTolerance) != 1L ||
+            is.na(freqTolerance) || freqTolerance <= 0)
+            stop("'freqTolerance' must be a single positive number.")
+    } else if (!missing(freqTolerance)) {
+        stop("Method \"", method, "\" does not use 'freqTolerance': it ",
+             "judges the difference against a sampling model.")
+    }
     if (!is.logical(requireBothDetected) ||
         length(requireBothDetected) != 1L || is.na(requireBothDetected))
         stop("'requireBothDetected' must be TRUE or FALSE.")
     ## two frequencies in [0, 1] never differ by more than 1
-    if (freqTolerance >= 1 && !requireBothDetected)
+    if (method == "fixed" && freqTolerance >= 1 && !requireBothDetected)
         stop("freqTolerance >= 1 with requireBothDetected = FALSE flags ",
              "nothing, since frequencies lie in [0, 1].")
 
@@ -94,6 +140,17 @@ flagReplicateDiscordance <- function(whe, freqTolerance = 0.05,
         warning("No non-NA replicate_group values found; ",
                 "skipping replicate discordance check.")
         return(whe)
+    }
+
+    if (method != "fixed") {
+        if (method == "binomial")
+            overdispersion <- .binomialOverdispersion(
+                overdispersion, !missing(overdispersion))
+        rule <- .samplingRule(method, requireBothDetected, alpha,
+                              overdispersion, detectionLimit)
+        res <- .flagBySamplingModel(whe, qc, rule)
+        assay(whe, "qcPass") <- res$qc
+        return(.logSamplingRule(whe, res, sum(res$qc, na.rm = TRUE)))
     }
 
     res <- .flagDiscordantReplicates(cd$replicate_group, freq_mat, qc,

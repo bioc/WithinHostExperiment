@@ -4,37 +4,88 @@
 \alias{ConcordanceRule}
 \title{Create a ConcordanceRule object}
 \usage{
-ConcordanceRule(freqTolerance = 0.05, requireBothDetected = TRUE)
+ConcordanceRule(
+  freqTolerance = 0.05,
+  requireBothDetected = TRUE,
+  method = c("fixed", "binomial", "betabinom"),
+  alpha = 0.05,
+  overdispersion = NA_real_,
+  detectionLimit = NA_real_
+)
 }
 \arguments{
-\item{freqTolerance}{Numeric. The largest difference in allele
-frequency allowed between two replicates that both made the call
-(default: 0.05); \code{Inf} compares no frequencies.}
+\item{freqTolerance}{Numeric. For \code{method = "fixed"}, the largest
+difference in allele frequency allowed between two replicates that
+both made the call (default: 0.05); \code{Inf} compares no
+frequencies.}
 
 \item{requireBothDetected}{Logical. Whether a site called in one
 replicate of a pair but not in the other fails (default:
 \code{TRUE}).}
+
+\item{method}{Character. \code{"fixed"} (default) allows a difference
+of \code{freqTolerance}, whatever the read depth and the frequency.
+\code{"binomial"} and \code{"betabinom"} instead test whether the
+difference exceeds what sampling at the two read depths explains,
+without and with overdispersion; see
+\code{\link{calcReplicateConcordance}}.}
+
+\item{alpha}{Numeric scalar. For the two sampling methods, the false
+discovery rate: a site fails when its p-value, adjusted by the method
+of Benjamini and Hochberg across all sites and replicate groups
+tested, is at or below \code{alpha} (default: 0.05).}
+
+\item{overdispersion}{Numeric. For \code{method = "betabinom"}, the
+overdispersion of the model, between 0 and 1/3: one value, a vector
+named by replicate group, or \code{NA} (default) to estimate one
+value from the pairs of the object the rule is applied to, as
+\code{\link{estimateOverdispersion}} does with its robust method.}
+
+\item{detectionLimit}{Numeric scalar. For the two sampling methods, the
+lowest frequency the variant caller reports, or \code{NA} (default)
+for none.}
 }
 \value{
-A \code{\linkS4class{ConcordanceRule}} object.
+A \code{\linkS4class{ConcordanceRule}} object for
+  \code{method = "fixed"}, and a
+  \code{\linkS4class{SamplingConcordanceRule}} for the two sampling
+  methods. Either goes in the \code{replicateConc} of an
+  \code{\link{ISNVFilter}}.
 }
 \description{
 Says how the technical replicates of a sample must agree, for use as
 the \code{replicateConc} of an \code{\link{ISNVFilter}}.
 }
 \details{
-Neither argument is converted from another type: a factor, a
-  string or a logical \code{freqTolerance} is an error, and so is a
-  \code{requireBothDetected} that is not \code{TRUE} or \code{FALSE}, as
-  in \code{\link{flagReplicateDiscordance}}. An integer tolerance is
-  stored as a double.
+Neither of the first two arguments is converted from another
+  type: a factor, a string or a logical \code{freqTolerance} is an
+  error, and so is a \code{requireBothDetected} that is not \code{TRUE}
+  or \code{FALSE}, as in \code{\link{flagReplicateDiscordance}}. An
+  integer tolerance is stored as a double.
+
+  The default method is \code{"fixed"}. An argument that the chosen
+  method does not use is an error: \code{alpha}, \code{overdispersion}
+  and \code{detectionLimit} with \code{"fixed"}, \code{freqTolerance}
+  with a sampling method, and an \code{overdispersion} other than 0
+  with \code{"binomial"}.
+
+  With a sampling method, \code{requireBothDetected = TRUE} fails every
+  site that one replicate of a pair did not call, and tests the sites
+  that both called. \code{requireBothDetected = FALSE} with a
+  \code{detectionLimit} tests those sites as well, the silent replicate
+  entering as a count below the limit; without a \code{detectionLimit}
+  they cannot be tested and are left unflagged, with a warning.
 }
 \examples{
 rule <- ConcordanceRule(freqTolerance = 0.05)
 rule
 ISNVFilter(replicateConc = rule)
+
+## A beta-binomial rule with a given overdispersion
+ConcordanceRule(method = "betabinom", overdispersion = 0.003)
 }
 \seealso{
-\code{\link{flagISNV}}, which applies the rule, and
-  \code{\link{flagReplicateDiscordance}}.
+\code{\link{flagISNV}}, which applies the rule,
+  \code{\link{flagReplicateDiscordance}}, and
+  \code{\link{calcReplicateConcordance}} for the sampling methods.
 }

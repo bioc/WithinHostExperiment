@@ -42,9 +42,17 @@ NULL
 #' with \code{freqTolerance} of 1 or more, \code{Inf} included, and
 #' \code{requireBothDetected = FALSE} would flag nothing and is refused.
 #'
+#' A tolerance in percentage points takes no account of read depth or of
+#' the frequency itself, on both of which the sampling spread of a
+#' difference depends. A \code{\linkS4class{SamplingConcordanceRule}}
+#' tests the difference against a sampling model and can be used wherever
+#' this rule can.
+#'
 #' @seealso \code{\link{ConcordanceRule}} for the constructor,
 #'   \code{\link{ISNVFilter}} and \code{\link{flagISNV}} for applying it,
-#'   \code{\link{flagReplicateDiscordance}} for the same check on its own.
+#'   \code{\link{flagReplicateDiscordance}} for the same check on its own,
+#'   \code{\linkS4class{SamplingConcordanceRule}} for a rule based on a
+#'   sampling model.
 #'
 #' @exportClass ConcordanceRule
 #' @examples
@@ -92,8 +100,144 @@ setValidity("ConcordanceRule", function(object) {
     if (length(msg) == 0L) TRUE else msg
 })
 
-## The replicateConc slot of an ISNVFilter: a rule, or NULL for none
-setClassUnion("ConcordanceRuleOrNULL", c("ConcordanceRule", "NULL"))
+# ============================================================
+# SamplingConcordanceRule -- agreement judged against a sampling model
+# ============================================================
+
+#' SamplingConcordanceRule: replicate agreement judged against a sampling
+#' model
+#'
+#' An S4 class for a replicate rule that asks whether two technical
+#' replicates differ by more than sampling at their read depths explains.
+#' \code{\link{ConcordanceRule}} returns one when its \code{method} is
+#' \code{"binomial"} or \code{"betabinom"}; the test is the one
+#' \code{\link{calcReplicateConcordance}} describes.
+#'
+#' @slot method Character scalar. \code{"binomial"} or \code{"betabinom"}.
+#' @slot alpha Numeric scalar. A site fails when its p-value, adjusted by
+#'   the method of Benjamini and Hochberg across all sites and replicate
+#'   groups tested, is at or below \code{alpha} (default: 0.05).
+#' @slot overdispersion Numeric. The overdispersion of the beta-binomial
+#'   model, between 0 and 1/3: one value, a vector named by replicate
+#'   group, or \code{NA} (default) to estimate one value from the pairs of
+#'   the object the rule is applied to. It is 0 for \code{"binomial"}.
+#' @slot detectionLimit Numeric scalar. The lowest frequency the variant
+#'   caller reports, or \code{NA} (default) for none.
+#' @slot requireBothDetected Logical scalar. With \code{TRUE} (default) a
+#'   site called in one replicate of a pair but not in the other fails,
+#'   and the sites called in both are tested. With \code{FALSE} a site
+#'   called in one replicate only is tested as a count below
+#'   \code{detectionLimit} in the other.
+#'
+#' @return An object of class \code{SamplingConcordanceRule}. Objects are
+#'   created with the constructor \code{\link{ConcordanceRule}}; the
+#'   \code{show} method prints the settings and returns \code{NULL}
+#'   invisibly.
+#'
+#' @details
+#' The rule can be used wherever a \code{\linkS4class{ConcordanceRule}} can:
+#' in the \code{replicateConc} slot of an \code{\linkS4class{ISNVFilter}},
+#' applied by \code{\link{flagISNV}} and stored in \code{qcFilters}. It is a
+#' separate class with no tolerance slot, so a \code{ConcordanceRule} saved
+#' by an earlier version of the package remains valid.
+#'
+#' @seealso \code{\link{ConcordanceRule}} for the constructor,
+#'   \code{\link{calcReplicateConcordance}} for the test and what it
+#'   assumes, \code{\link{estimateOverdispersion}} for the overdispersion.
+#'
+#' @exportClass SamplingConcordanceRule
+#' @examples
+#' ## Beta-binomial test at a false discovery rate of 5%, with the
+#' ## overdispersion estimated from the object it is applied to
+#' ConcordanceRule(method = "betabinom")
+#'
+#' ## A given overdispersion and the caller's reporting limit
+#' ConcordanceRule(method = "betabinom", overdispersion = 0.003,
+#'     detectionLimit = 0.03, requireBothDetected = FALSE)
+.SamplingConcordanceRule <- setClass("SamplingConcordanceRule",
+    slots = list(
+        method              = "character",
+        alpha               = "numeric",
+        overdispersion      = "numeric",
+        detectionLimit      = "numeric",
+        requireBothDetected = "logical"
+    ),
+    prototype = list(
+        method              = "betabinom",
+        alpha               = 0.05,
+        overdispersion      = NA_real_,
+        detectionLimit      = NA_real_,
+        requireBothDetected = TRUE
+    )
+)
+
+setValidity("SamplingConcordanceRule", function(object) {
+    msg <- character()
+
+    method <- slot(object, "method")
+    if (length(method) != 1L || is.na(method) ||
+        !method %in% c("binomial", "betabinom")) {
+        msg <- c(msg, "'method' must be \"binomial\" or \"betabinom\"")
+    }
+
+    alpha <- slot(object, "alpha")
+    if (length(alpha) != 1L || is.na(alpha) || alpha <= 0 || alpha >= 1) {
+        msg <- c(msg, "'alpha' must be a single number between 0 and 1")
+    }
+
+    ## Above 1/3 the frequency of a library is drawn towards 0 and 1 at
+    ## once, and its replicates no longer measure one frequency
+    rho <- slot(object, "overdispersion")
+    if (length(rho) == 0L) {
+        msg <- c(msg, "'overdispersion' must hold at least one value")
+    } else if (is.null(names(rho))) {
+        ## without names: one value for every replicate group
+        if (length(rho) > 1L) {
+            msg <- c(msg, paste(
+                "'overdispersion' of more than one value must be named by",
+                "replicate group, each group once"))
+        } else if (!is.na(rho) && (rho < 0 || rho > 1 / 3)) {
+            msg <- c(msg, sprintf(
+                "'overdispersion' must lie in [0, 1/3], got %s", format(rho)))
+        }
+    } else if (anyNA(names(rho)) || any(names(rho) == "") ||
+               anyDuplicated(names(rho))) {
+        msg <- c(msg, paste(
+            "'overdispersion' of more than one value must be named by",
+            "replicate group, each group once"))
+    } else if (anyNA(rho) || any(rho < 0 | rho > 1 / 3)) {
+        msg <- c(msg, paste(
+            "'overdispersion' named by replicate group must hold values",
+            "in [0, 1/3], none of them NA"))
+    }
+    if (length(msg) == 0L && method == "binomial" &&
+        !(length(rho) == 1L && !is.na(rho) && rho == 0)) {
+        msg <- c(msg, paste(
+            "'overdispersion' is 0 for method \"binomial\"; use method",
+            "\"betabinom\" to give one"))
+    }
+
+    limit <- slot(object, "detectionLimit")
+    if (length(limit) != 1L ||
+        (!is.na(limit) && (limit < 0 || limit >= 1))) {
+        msg <- c(msg, paste(
+            "'detectionLimit' must be a single frequency in [0, 1), or NA",
+            "for none"))
+    }
+
+    both <- slot(object, "requireBothDetected")
+    if (length(both) != 1L || is.na(both)) {
+        msg <- c(msg,
+            "'requireBothDetected' must be a single non-NA logical")
+    }
+
+    if (length(msg) == 0L) TRUE else msg
+})
+
+## The replicateConc slot of an ISNVFilter: a rule of either kind, or NULL
+## for none
+setClassUnion("ConcordanceRuleOrNULL",
+              c("ConcordanceRule", "SamplingConcordanceRule", "NULL"))
 
 # ============================================================
 # ISNVFilter -- QC filter configuration class
@@ -114,10 +258,10 @@ setClassUnion("ConcordanceRuleOrNULL", c("ConcordanceRule", "NULL"))
 #'   alternative allele (default: 10).
 #' @slot maxStrandBias Numeric scalar. Maximum strand bias as
 #'   fold-difference between strands (default: 10.0).
-#' @slot replicateConc A \code{\linkS4class{ConcordanceRule}} saying how
-#'   technical replicates must agree, or \code{NULL} (default) for no
-#'   replicate check. \code{\link{flagISNV}} applies it after the other
-#'   thresholds.
+#' @slot replicateConc A \code{\linkS4class{ConcordanceRule}} or a
+#'   \code{\linkS4class{SamplingConcordanceRule}} saying how technical
+#'   replicates must agree, or \code{NULL} (default) for no replicate
+#'   check. \code{\link{flagISNV}} applies it after the other thresholds.
 #'
 #' @return An object of class \code{ISNVFilter}. Objects are created with
 #'   the constructor \code{\link{ISNVFilter}}; the \code{show} method prints

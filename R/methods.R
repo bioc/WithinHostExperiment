@@ -22,39 +22,138 @@ NULL
 #' Says how the technical replicates of a sample must agree, for use as
 #' the \code{replicateConc} of an \code{\link{ISNVFilter}}.
 #'
-#' @param freqTolerance Numeric. The largest difference in allele
-#'   frequency allowed between two replicates that both made the call
-#'   (default: 0.05); \code{Inf} compares no frequencies.
+#' @param freqTolerance Numeric. For \code{method = "fixed"}, the largest
+#'   difference in allele frequency allowed between two replicates that
+#'   both made the call (default: 0.05); \code{Inf} compares no
+#'   frequencies.
 #' @param requireBothDetected Logical. Whether a site called in one
 #'   replicate of a pair but not in the other fails (default:
 #'   \code{TRUE}).
+#' @param method Character. \code{"fixed"} (default) allows a difference
+#'   of \code{freqTolerance}, whatever the read depth and the frequency.
+#'   \code{"binomial"} and \code{"betabinom"} instead test whether the
+#'   difference exceeds what sampling at the two read depths explains,
+#'   without and with overdispersion; see
+#'   \code{\link{calcReplicateConcordance}}.
+#' @param alpha Numeric scalar. For the two sampling methods, the false
+#'   discovery rate: a site fails when its p-value, adjusted by the method
+#'   of Benjamini and Hochberg across all sites and replicate groups
+#'   tested, is at or below \code{alpha} (default: 0.05).
+#' @param overdispersion Numeric. For \code{method = "betabinom"}, the
+#'   overdispersion of the model, between 0 and 1/3: one value, a vector
+#'   named by replicate group, or \code{NA} (default) to estimate one
+#'   value from the pairs of the object the rule is applied to, as
+#'   \code{\link{estimateOverdispersion}} does with its robust method.
+#' @param detectionLimit Numeric scalar. For the two sampling methods, the
+#'   lowest frequency the variant caller reports, or \code{NA} (default)
+#'   for none.
 #'
-#' @details Neither argument is converted from another type: a factor, a
-#'   string or a logical \code{freqTolerance} is an error, and so is a
-#'   \code{requireBothDetected} that is not \code{TRUE} or \code{FALSE}, as
-#'   in \code{\link{flagReplicateDiscordance}}. An integer tolerance is
-#'   stored as a double.
+#' @details Neither of the first two arguments is converted from another
+#'   type: a factor, a string or a logical \code{freqTolerance} is an
+#'   error, and so is a \code{requireBothDetected} that is not \code{TRUE}
+#'   or \code{FALSE}, as in \code{\link{flagReplicateDiscordance}}. An
+#'   integer tolerance is stored as a double.
 #'
-#' @return A \code{\linkS4class{ConcordanceRule}} object.
-#' @seealso \code{\link{flagISNV}}, which applies the rule, and
-#'   \code{\link{flagReplicateDiscordance}}.
+#'   The default method is \code{"fixed"}. An argument that the chosen
+#'   method does not use is an error: \code{alpha}, \code{overdispersion}
+#'   and \code{detectionLimit} with \code{"fixed"}, \code{freqTolerance}
+#'   with a sampling method, and an \code{overdispersion} other than 0
+#'   with \code{"binomial"}.
+#'
+#'   With a sampling method, \code{requireBothDetected = TRUE} fails every
+#'   site that one replicate of a pair did not call, and tests the sites
+#'   that both called. \code{requireBothDetected = FALSE} with a
+#'   \code{detectionLimit} tests those sites as well, the silent replicate
+#'   entering as a count below the limit; without a \code{detectionLimit}
+#'   they cannot be tested and are left unflagged, with a warning.
+#'
+#' @return A \code{\linkS4class{ConcordanceRule}} object for
+#'   \code{method = "fixed"}, and a
+#'   \code{\linkS4class{SamplingConcordanceRule}} for the two sampling
+#'   methods. Either goes in the \code{replicateConc} of an
+#'   \code{\link{ISNVFilter}}.
+#' @seealso \code{\link{flagISNV}}, which applies the rule,
+#'   \code{\link{flagReplicateDiscordance}}, and
+#'   \code{\link{calcReplicateConcordance}} for the sampling methods.
 #' @export
 #' @examples
 #' rule <- ConcordanceRule(freqTolerance = 0.05)
 #' rule
 #' ISNVFilter(replicateConc = rule)
+#'
+#' ## A beta-binomial rule with a given overdispersion
+#' ConcordanceRule(method = "betabinom", overdispersion = 0.003)
 ConcordanceRule <- function(freqTolerance = 0.05,
-                            requireBothDetected = TRUE) {
-    ## the slots would store a factor's level codes, so check the type
-    ## here rather than convert it
-    if (!is.numeric(freqTolerance) || is.factor(freqTolerance))
-        stop("'freqTolerance' must be a single positive number, not ",
-             class(freqTolerance)[1L], ".")
+                            requireBothDetected = TRUE,
+                            method = c("fixed", "binomial", "betabinom"),
+                            alpha = 0.05, overdispersion = NA_real_,
+                            detectionLimit = NA_real_) {
+    method <- match.arg(method)
     if (!is.logical(requireBothDetected))
         stop("'requireBothDetected' must be TRUE or FALSE, not ",
              class(requireBothDetected)[1L], ".")
-    new("ConcordanceRule",
-        freqTolerance       = as.numeric(freqTolerance),
+    if (method == "fixed") {
+        .refuseSamplingArgs(c(alpha = !missing(alpha),
+                              overdispersion = !missing(overdispersion),
+                              detectionLimit = !missing(detectionLimit)))
+        ## the slots would store a factor's level codes, so check the type
+        ## here rather than convert it
+        if (!is.numeric(freqTolerance) || is.factor(freqTolerance))
+            stop("'freqTolerance' must be a single positive number, not ",
+                 class(freqTolerance)[1L], ".")
+        return(new("ConcordanceRule",
+                   freqTolerance       = as.numeric(freqTolerance),
+                   requireBothDetected = requireBothDetected))
+    }
+    if (!missing(freqTolerance))
+        stop("Method \"", method, "\" does not use 'freqTolerance': it ",
+             "judges the difference against a sampling model.")
+    if (method == "binomial")
+        overdispersion <- .binomialOverdispersion(overdispersion,
+                                                  !missing(overdispersion))
+    .samplingRule(method, requireBothDetected, alpha, overdispersion,
+                  detectionLimit)
+}
+
+## Stops when method "fixed" is given an argument of the sampling methods;
+## 'given' says, by name, which of them the caller supplied
+.refuseSamplingArgs <- function(given) {
+    if (any(given))
+        stop("Method \"fixed\" does not use ",
+             paste0("'", names(given)[given], "'", collapse = ", "),
+             "; choose method \"binomial\" or \"betabinom\" to test ",
+             "against a sampling model.", call. = FALSE)
+    invisible(NULL)
+}
+
+## The overdispersion of method "binomial": 0, which is also the only
+## value it may be given
+.binomialOverdispersion <- function(overdispersion, given) {
+    zero <- is.numeric(overdispersion) && length(overdispersion) == 1L &&
+        !is.na(overdispersion) && overdispersion == 0
+    if (given && !zero)
+        stop("Method \"binomial\" has no overdispersion; use method ",
+             "\"betabinom\" to give one.", call. = FALSE)
+    0
+}
+
+## Builds a SamplingConcordanceRule from arguments already matched to its
+## slots; shared by ConcordanceRule() and flagReplicateDiscordance()
+.samplingRule <- function(method, requireBothDetected, alpha,
+                          overdispersion, detectionLimit) {
+    numeric_arg <- function(x, what) {
+        ## NA is logical until it is told otherwise
+        if (is.logical(x) && all(is.na(x))) x <- as.numeric(x)
+        if (!is.numeric(x) || is.factor(x))
+            stop("'", what, "' must be numeric, not ", class(x)[1L], ".")
+        storage.mode(x) <- "double"
+        x
+    }
+    new("SamplingConcordanceRule",
+        method              = method,
+        alpha               = numeric_arg(alpha, "alpha"),
+        overdispersion      = numeric_arg(overdispersion, "overdispersion"),
+        detectionLimit      = numeric_arg(detectionLimit, "detectionLimit"),
         requireBothDetected = requireBothDetected)
 }
 
@@ -64,6 +163,31 @@ ConcordanceRule <- function(freqTolerance = 0.05,
 setMethod("show", "ConcordanceRule", function(object) {
     cat("ConcordanceRule object\n")
     cat("  freqTolerance:      ", slot(object, "freqTolerance"), "\n")
+    cat("  requireBothDetected:", slot(object, "requireBothDetected"),
+        "\n")
+})
+
+## How a SamplingConcordanceRule's overdispersion and limit read in print
+.showOverdispersion <- function(rho) {
+    if (!is.null(names(rho)))
+        return(sprintf("%d replicate group(s), %s to %s", length(rho),
+                       format(min(rho)), format(max(rho))))
+    if (is.na(rho)) "estimated from the data" else format(rho)
+}
+.showLimit <- function(limit)
+    if (is.na(limit) || limit <= 0) "none" else format(limit)
+
+#' @rdname SamplingConcordanceRule-class
+#' @param object A \code{SamplingConcordanceRule} object.
+#' @export
+setMethod("show", "SamplingConcordanceRule", function(object) {
+    cat("SamplingConcordanceRule object\n")
+    cat("  method:             ", slot(object, "method"), "\n")
+    cat("  alpha:              ", slot(object, "alpha"), "\n")
+    cat("  overdispersion:     ",
+        .showOverdispersion(slot(object, "overdispersion")), "\n")
+    cat("  detectionLimit:     ",
+        .showLimit(slot(object, "detectionLimit")), "\n")
     cat("  requireBothDetected:", slot(object, "requireBothDetected"),
         "\n")
 })
@@ -97,7 +221,7 @@ setMethod("show", "ConcordanceRule", function(object) {
 ISNVFilter <- function(minDepth = 100L, minFreq = 0.03, maxFreq = 0.50,
                        minAltReads = 10L, maxStrandBias = 10.0,
                        replicateConc = NULL) {
-    if (!is.null(replicateConc) && !is(replicateConc, "ConcordanceRule"))
+    if (!is(replicateConc, "ConcordanceRuleOrNULL"))
         stop("'replicateConc' must be a ConcordanceRule or NULL; ",
              "replicateConc = ConcordanceRule() requires technical ",
              "replicates to agree.")
@@ -123,6 +247,14 @@ setMethod("show", "ISNVFilter", function(object) {
     rule <- slot(object, "replicateConc")
     if (is.null(rule)) {
         cat("  replicateConc: none\n")
+    } else if (is(rule, "SamplingConcordanceRule")) {
+        cat("  replicateConc: method ", slot(rule, "method"),
+            ", alpha ", slot(rule, "alpha"),
+            ", overdispersion ",
+            .showOverdispersion(slot(rule, "overdispersion")),
+            ", detectionLimit ", .showLimit(slot(rule, "detectionLimit")),
+            ", requireBothDetected ", slot(rule, "requireBothDetected"),
+            "\n", sep = "")
     } else {
         cat("  replicateConc: freqTolerance ",
             slot(rule, "freqTolerance"), ", requireBothDetected ",

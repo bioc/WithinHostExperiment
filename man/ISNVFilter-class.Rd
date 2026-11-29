@@ -60,10 +60,10 @@ alternative allele (default: 10).}
 \item{\code{maxStrandBias}}{Numeric scalar. Maximum strand bias as
 fold-difference between strands (default: 10.0).}
 
-\item{\code{replicateConc}}{A \code{\linkS4class{ConcordanceRule}} saying how
-technical replicates must agree, or \code{NULL} (default) for no
-replicate check. \code{\link{flagISNV}} applies it after the other
-thresholds.}
+\item{\code{replicateConc}}{A \code{\linkS4class{ConcordanceRule}} or a
+\code{\linkS4class{SamplingConcordanceRule}} saying how technical
+replicates must agree, or \code{NULL} (default) for no replicate
+check. \code{\link{flagISNV}} applies it after the other thresholds.}
 }}
 
 \examples{

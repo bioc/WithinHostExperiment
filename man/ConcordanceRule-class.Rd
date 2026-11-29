@@ -35,6 +35,12 @@ in both replicates, is \code{ConcordanceRule(freqTolerance = Inf)}.
 Frequencies lie in [0, 1], so no two differ by more than 1: a rule
 with \code{freqTolerance} of 1 or more, \code{Inf} included, and
 \code{requireBothDetected = FALSE} would flag nothing and is refused.
+
+A tolerance in percentage points takes no account of read depth or of
+the frequency itself, on both of which the sampling spread of a
+difference depends. A \code{\linkS4class{SamplingConcordanceRule}}
+tests the difference against a sampling model and can be used wherever
+this rule can.
 }
 \section{Slots}{
 
@@ -58,5 +64,7 @@ ConcordanceRule(freqTolerance = Inf)
 \seealso{
 \code{\link{ConcordanceRule}} for the constructor,
   \code{\link{ISNVFilter}} and \code{\link{flagISNV}} for applying it,
-  \code{\link{flagReplicateDiscordance}} for the same check on its own.
+  \code{\link{flagReplicateDiscordance}} for the same check on its own,
+  \code{\linkS4class{SamplingConcordanceRule}} for a rule based on a
+  sampling model.
 }

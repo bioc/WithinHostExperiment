@@ -11,12 +11,13 @@ reference:
   - title: "Classes"
     desc: >
       The container for within-host variant calls, the filter that QC
-      applies to it, the rule technical replicates must meet, and the
-      site frequency spectrum built from the calls.
+      applies to it, the two kinds of rule technical replicates can be
+      held to, and the site frequency spectrum built from the calls.
     contents:
       - WithinHostExperiment-class
       - ISNVFilter-class
       - ConcordanceRule-class
+      - SamplingConcordanceRule-class
       - WithinHostSFS-class
 
   - title: "Import and conversion"
@@ -41,7 +42,8 @@ reference:
   - title: "Quality control"
     desc: >
       Choose filters and flag, without deleting, calls that fail depth,
-      frequency, strand, primer or replicate criteria; report likely
+      frequency, strand, primer or replicate criteria; test the agreement
+      of replicates against a sampling model; report likely
       cross-contamination and summarise what QC removed.
     contents:
       - ISNVFilter
@@ -50,6 +52,8 @@ reference:
       - flagISNV
       - flagPrimerSites
       - flagReplicateDiscordance
+      - calcReplicateConcordance
+      - estimateOverdispersion
       - sciStrandBias
       - flagStrandBiasSCI
       - detectCrossContamination

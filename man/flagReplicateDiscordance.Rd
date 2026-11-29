@@ -4,7 +4,15 @@
 \alias{flagReplicateDiscordance}
 \title{Flag iSNVs with replicate discordance}
 \usage{
-flagReplicateDiscordance(whe, freqTolerance = 0.05, requireBothDetected = TRUE)
+flagReplicateDiscordance(
+  whe,
+  freqTolerance = 0.05,
+  requireBothDetected = TRUE,
+  method = c("fixed", "binomial", "betabinom"),
+  alpha = 0.05,
+  overdispersion = NA_real_,
+  detectionLimit = NA_real_
+)
 }
 \arguments{
 \item{whe}{A \code{\linkS4class{WithinHostExperiment}} with
@@ -19,6 +27,19 @@ sites detected in only one replicate are also flagged. A
 \code{freqTolerance} of 1 or more with \code{requireBothDetected =
 FALSE} would flag nothing, since frequencies lie in [0, 1], and is an
 error, as it is for a \code{\linkS4class{ConcordanceRule}}.}
+
+\item{method}{Character. \code{"fixed"} (default) flags a difference
+above \code{freqTolerance}. \code{"binomial"} and \code{"betabinom"}
+flag a difference larger than sampling at the two read depths
+explains, without and with overdispersion.}
+
+\item{alpha, overdispersion, detectionLimit}{For the two sampling
+methods: the false discovery rate at which sites are flagged
+(default: 0.05), the overdispersion of the beta-binomial model
+(default: \code{NA}, estimated from the object's pairs) and the
+lowest frequency the caller reports (default: \code{NA}, none). See
+\code{\link{ConcordanceRule}} and
+\code{\link{calcReplicateConcordance}}.}
 }
 \value{
 A \code{\linkS4class{WithinHostExperiment}} with updated
@@ -41,6 +62,20 @@ single-nucleotide variant discovery. An
 alternative approach is replicate intersection (requiring
 detection in both replicates); use \code{requireBothDetected =
 TRUE} with \code{freqTolerance = Inf} to achieve this.
+
+The fixed tolerance is an empirical rule: the sampling spread of a
+difference in frequency depends on the two read depths and on the
+frequency, and no single tolerance fits all of them. With
+\code{method = "binomial"} or \code{"betabinom"} the function computes,
+for every site and pair of replicates, the p-value that
+\code{\link{calcReplicateConcordance}} describes, adjusts the p-values
+across all sites and replicate groups by the method of Benjamini and
+Hochberg, and flags the sites at or below \code{alpha}, in all samples
+of the group. It needs a \code{totalDepth} assay. \code{qcLog} then
+holds five rows: the count against \code{method}, and \code{alpha}, the
+overdispersion used, estimated or given, \code{detectionLimit} and
+\code{requireBothDetected} as settings. The p-values themselves are
+returned by \code{\link{calcReplicateConcordance}}, not stored.
 }
 \examples{
 rep1 <- system.file("extdata", "test_donor_rep1.vcf",
@@ -53,8 +88,13 @@ whe <- readWithinHost(c(rep1, rep2),
         replicate_group = c("donor_reps", "donor_reps"),
         replicate_id = c("1", "2")),
     caller = "ivar")
-whe <- flagReplicateDiscordance(whe, freqTolerance = 0.05)
-qcLog(whe)
+fixed <- flagReplicateDiscordance(whe, freqTolerance = 0.05)
+qcLog(fixed)
+
+## The same replicates against a beta-binomial sampling model
+model <- flagReplicateDiscordance(whe, method = "betabinom",
+    overdispersion = 0.002)
+qcLog(model)
 }
 \references{
 Roder AE et al. (2023). Optimized quantification of intra-host
@@ -63,5 +103,7 @@ viral diversity in SARS-CoV-2 and influenza virus sequence data.
 \doi{10.1128/mbio.01046-23}
 }
 \seealso{
-\code{\link{flagISNV}} for standard QC filtering.
+\code{\link{flagISNV}} for standard QC filtering,
+  \code{\link{calcReplicateConcordance}} for the test behind the two
+  sampling methods.
 }

@@ -1,6 +1,6 @@
 Package: WithinHostExperiment
 Title: Within-Host Pathogen Variant QC, Diversity, and Bottleneck
-Version: 1.1.1
+Version: 1.1.2
 Authors@R:
     person("Cuiwei", "Gao", email = "48gaocuiwei@gmail.com",
            role = c("aut", "cre", "cph"),

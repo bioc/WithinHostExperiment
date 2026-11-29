@@ -144,8 +144,9 @@ they are kept as they are rather than replaced by a new generator.
 | `analyse_replicate_data.R` | no | The same three criteria on the dilution controls of Farjo *et al.* and on the calls of Bendall *et al.* |
 | `measure_scaling.R` | no | Times import and the replicate tests on simulated call sets of increasing size |
 | `check_against_rmutil.R` | no | Compares the beta-binomial probabilities and p-values of the test with the CRAN package rmutil, which the package does not otherwise use |
-| `plot_concordance_benchmark.R` | no | Draws the figures in `concordance_benchmark/figures/` from the tables the three scripts above record |
-| `write_benchmark_notes.R` | no | Fills `concordance_benchmark/benchmark_results.md` from those tables |
+| `check_against_deepsnv.R` | no | Compares the test with the two-sample test of the Bioconductor package deepSNV on the same pairs; needs deepSNV, which the package does not otherwise use |
+| `plot_concordance_benchmark.R` | no | Draws the figures in `concordance_benchmark/figures/` from the tables of `benchmark_concordance.R` and `analyse_replicate_data.R` |
+| `write_benchmark_notes.R` | no | Fills `concordance_benchmark/benchmark_results.md` from the tables in `concordance_benchmark/benchmark_values/` |
 | `concordance_benchmark/` | no | What the benchmark recorded: the results, the tables and session records behind them in `benchmark_values/`, and the figures |
 
 The entries marked "no" are excluded by `.Rbuildignore` and exist only

@@ -1,0 +1,72 @@
+script: inst/scripts/check_against_deepsnv.R
+deepSNV: 1.60.0
+VGAM: 1.1.14
+started: 2026-11-29 15:58:30
+total minutes: 1.4
+minutes for the calibration grid: 1.0
+workers: 32
+processor: AMD64 Family 25 Model 17 Stepping 1, AuthenticAMD
+seed: that of benchmark_concordance.R, 20261128
+
+R version 4.6.1 (2026-06-24 ucrt)
+Platform: x86_64-w64-mingw32/x64
+Running under: Windows 11 x64 (build 26200)
+
+Matrix products: default
+  LAPACK version 3.12.1
+
+locale:
+[1] LC_COLLATE=Chinese (Simplified)_China.utf8 
+[2] LC_CTYPE=Chinese (Simplified)_China.utf8   
+[3] LC_MONETARY=Chinese (Simplified)_China.utf8
+[4] LC_NUMERIC=C                               
+[5] LC_TIME=Chinese (Simplified)_China.utf8    
+
+time zone: Europe/London
+tzcode source: internal
+
+attached base packages:
+[1] parallel  stats     graphics  grDevices utils     datasets  methods  
+[8] base     
+
+other attached packages:
+[1] WithinHostExperiment_1.1.2 testthat_3.3.2            
+
+loaded via a namespace (and not attached):
+ [1] KEGGREST_1.53.6             SummarizedExperiment_1.43.0
+ [3] rjson_0.2.23                Biobase_2.73.2             
+ [5] lattice_0.23-1              vctrs_0.7.3                
+ [7] tools_4.6.1                 bitops_1.1-0               
+ [9] generics_0.1.4              stats4_4.6.1               
+[11] curl_8.1.0                  AnnotationDbi_1.75.2       
+[13] RSQLite_3.53.3              blob_1.3.0                 
+[15] BiocBaseUtils_1.15.1        Matrix_1.7-6               
+[17] BSgenome_1.81.1             desc_1.4.3                 
+[19] S4Vectors_0.51.10           cigarillo_1.3.1            
+[21] lifecycle_1.0.5             compiler_4.6.1             
+[23] Rsamtools_2.29.0            Biostrings_2.81.9          
+[25] brio_1.1.5                  Seqinfo_1.3.2              
+[27] codetools_0.2-20            deepSNV_1.60.0             
+[29] GenomeInfoDb_1.49.1         RCurl_1.98-1.20            
+[31] yaml_2.3.12                 crayon_1.5.3               
+[33] BiocParallel_1.47.0         DelayedArray_0.39.8        
+[35] cachem_1.1.0                abind_1.4-8                
+[37] restfulr_0.0.17             VariantAnnotation_1.59.4   
+[39] splines_4.6.1               rprojroot_2.1.1            
+[41] fastmap_1.2.0               grid_4.6.1                 
+[43] cli_3.6.6                   SparseArray_1.13.4         
+[45] magrittr_2.0.5              S4Arrays_1.13.2            
+[47] GenomicFeatures_1.65.0      XML_3.99-0.25              
+[49] pkgbuild_1.4.8              withr_3.0.3                
+[51] UCSC.utils_1.9.0            bit64_4.8.6                
+[53] XVector_0.53.0              httr_1.4.9                 
+[55] matrixStats_1.5.0           bit_4.6.0                  
+[57] otel_0.2.0                  png_0.1-9                  
+[59] VGAM_1.1-14                 memoise_2.0.1              
+[61] Rhtslib_3.9.0               GenomicRanges_1.65.4       
+[63] IRanges_2.47.5              BiocIO_1.23.3              
+[65] rtracklayer_1.73.0          rlang_1.3.0                
+[67] DBI_1.3.0                   BiocGenerics_0.59.12       
+[69] pkgload_1.5.3               jsonlite_2.0.0             
+[71] R6_2.6.1                    MatrixGenerics_1.25.0      
+[73] GenomicAlignments_1.49.2   

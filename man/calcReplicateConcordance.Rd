@@ -93,7 +93,10 @@ a limited number of template molecules in a library does to it.
 Comparing two libraries under a beta-binomial model is the approach of
 deepSNV (Gerstung \emph{et al.} 2012), which tests a sample against
 its control; it is applied here to two replicates of a call that a
-variant caller has already made.
+variant caller has already made. deepSNV holds the first shape
+parameter of its beta distribution at one value for all sites, so that
+\eqn{\rho} rises with the frequency; here \eqn{\rho} is the same at
+every frequency.
 
 \strong{The test.} The statistic is the absolute difference of the two
 frequencies, the quantity a fixed tolerance thresholds. Its p-value is

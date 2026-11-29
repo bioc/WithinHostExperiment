@@ -1,10 +1,11 @@
 # Replicate concordance against a sampling model: benchmark results
 
 `inst/scripts/write_benchmark_notes.R` writes this file from the tables
-in `benchmark_values/` beside it, which three scripts record:
+in `benchmark_values/` beside it, which five scripts record:
 `benchmark_concordance.R` (simulation), `analyse_replicate_data.R`
-(measured data) and `measure_scaling.R` (cost). No number below is typed
-by hand. Section 11 says how to repeat the runs.
+(measured data), `measure_scaling.R` (cost), and `check_against_rmutil.R`
+and `check_against_deepsnv.R` (reference implementations). No number
+below is typed by hand. Section 11 says how to repeat the runs.
 
 Three criteria are compared throughout. All three judge one statistic,
 the absolute difference between the frequencies of a call in two
@@ -50,35 +51,44 @@ What the results support:
    discordant pairs are set aside.** With 15% of pairs discordant the
    robust estimate was {{b.dirty.ratio}} times the truth; the plain
    likelihood estimate was {{b.dirty.lik}} times too large.
+5. **Given the same overdispersion, the two-sample test of deepSNV
+   reaches nearly the same decisions.** Without the detection limit, at
+   0.05 the two decided alike on
+   {{d.markers.same}} of {{d.markers.n}} dilution markers and
+   {{d.calls.same}} of {{d.calls.n}} calls of Bendall *et al.* deepSNV's
+   own model, in which the overdispersion rises with the frequency, fits
+   the markers less well, and with it deepSNV flagged
+   {{d.loo.theirs}} of those genuine markers where this test flagged
+   {{d.loo.ours}} (section 9).
 
 What they do not support, and the limits found:
 
-5. **The interval of the estimate is too narrow.** The nominal 95%
+6. **The interval of the estimate is too narrow.** The nominal 95%
    interval covered the truth in {{b.all.cover}} of data sets
    (section 3).
-6. **One overdispersion for all samples is a poor model where template
+7. **One overdispersion for all samples is a poor model where template
    number varies.** In the dilution series the overdispersion of the
    markers rose {{r.rho.fold}}-fold between Ct 23.6 and Ct 28. In
    simulation, with the samples' own overdispersions spread a
    hundredfold, the test with one estimated value rejected
    {{b.vary.high}} of the concordant pairs of the most dispersed third
    of samples and {{b.vary.low}} of the least (section 4).
-7. **Within a narrow band of frequency the test ranks calls no better
+8. **Within a narrow band of frequency the test ranks calls no better
    than the raw difference does**, and between 5% and 10% slightly
    worse. Its gain in discrimination comes from setting calls of
    different frequency and depth on one scale (section 5).
-8. **The test cannot tell a genuine call that one replicate missed from
+9. **The test cannot tell a genuine call that one replicate missed from
    an artefact.** Read as a count below the detection limit, a silent
    replicate rarely contradicts its partner, so nearly all such calls
    pass; in the dilution series {{r.sup.one.pct}} of them were
    reproducible. The intersection rule therefore stays the default
    (sections 6 and 7).
-9. **How many of the {{n.out2}} calls of Bendall *et al.* that differ by
-   more than two points are sampling noise cannot be read from the
-   {{n.calls}} calls alone.** The answer runs from {{n.pass53.binomial}}
-   to {{n.pass53.likelihood}} of {{n.out2}} with the overdispersion
-   assumed (section 8).
-10. **The check planned on transmission pairs is uninformative.** Too
+10. **How many of the {{n.out2}} calls of Bendall *et al.* that differ
+    by more than two points are sampling noise cannot be read from the
+    {{n.calls}} calls alone.** The answer runs from
+    {{n.pass53.binomial}} to {{n.pass53.likelihood}} of {{n.out2}} with
+    the overdispersion assumed (section 8).
+11. **The check planned on transmission pairs is uninformative.** Too
     few variants are shared for any replicate rule to be told from
     another (section 8).
 
@@ -715,12 +725,114 @@ sum over every pair of counts with the package's own probabilities and
 require agreement with its faster sum to a tolerance of 1e-10
 (`tests/testthat/test-concordance.R`).
 
-**The beta-binomial test of deepSNV.** The two-sample beta-binomial
-likelihood-ratio test of the Bioconductor package deepSNV is, as
-statistics, the nearest published relative of this test (Gerstung
-*et al.* 2012, doi:10.1038/ncomms1814). We have not compared the two.
-They would not give equal p-values in any case, the statistics
-differing (a difference of frequencies here, a likelihood ratio there).
+**The two-sample test of deepSNV.** `deepSNV()` of the Bioconductor
+package deepSNV {{d.version}} (Gerstung *et al.* 2012,
+doi:10.1038/ncomms1814) compares a test library with a control, site by
+site, by a beta-binomial likelihood ratio referred to a chi-squared
+distribution. Of published tests it is the nearest relative of this
+one, and the two differ in three respects. The statistic is a
+likelihood ratio there and the difference of the two frequencies here.
+deepSNV takes the frequency under the null from the pooled counts, with
+a pseudo-count of 1 for each base, where this test fits it by maximum
+likelihood under the model. And deepSNV holds the first shape parameter
+of the beta distribution, its `over.dispersion`, at one value for every
+site, so that ρ in the sense used here is f / (f + `over.dispersion`)
+at a frequency f and rises with it; here ρ is one value at every
+frequency. `check_against_deepsnv.R` first reproduced the p-values of
+this test that `analyse_replicate_data.R` recorded, then gave deepSNV
+each pair as each replicate's alternative reads beside the rest of its
+depth and asked it for a two-sided test.
+
+*Given the same overdispersion.* With `over.dispersion` set pair by
+pair so that deepSNV's null model has the ρ of this test at the pooled
+frequency, the two tests have the same null model, and what differs is
+the statistic and the frequency each takes under the null. On the
+{{d.markers.n}} dilution markers that both replicates
+reported, at the overdispersion of their template level, the decision
+at 0.05 was the same in {{d.markers.same}} of {{d.markers.n}} pairs and
+{{d.markers.flags}}. The Spearman correlation of the p-values was
+{{d.markers.rho}} and their median ratio {{d.markers.median}}, and they
+differed {{d.markers.ratios}}. On the {{d.calls.n}} calls of Bendall
+*et al.*, at the robust estimate of {{n.rho.robust}}, the decision was
+the same in {{d.calls.same}} of {{d.calls.n}} and {{d.calls.flags}};
+the correlation was {{d.calls.rho}} and the median ratio
+{{d.calls.median}}, and the p-values differed {{d.calls.ratios}}. These
+p-values of this test leave the detection limit out. With the limit
+applied as `analyse_replicate_data.R` applies it, the decision was the
+same for {{d.markers.lim.same}} of the markers and
+{{d.calls.lim.same}} of the calls.
+
+The simulated pairs separate the two more. In the {{d.cal.cells}} cells
+of section 1 that have no detection limit, with the same
+{{d.cal.per_cell}} pairs per cell drawn again from the same seeds, this
+test rejected {{d.cal.ours}} of the pairs at a nominal 5% with an
+overdispersion of 0.003, and deepSNV {{d.cal.theirs}}. deepSNV's rate
+was above 6% in {{d.cal.over6}} cells, and its highest rates came at a
+frequency of {{d.cal.low.p}} with depths of 1,000 or more
+({{d.cal.low.theirs}}; this test {{d.cal.low.ours}}) and where the
+replicates were read at depths of {{d.cal.uneq.depths}}
+({{d.cal.uneq.theirs}}; this test {{d.cal.uneq.ours}}). On binomial
+replicates the two rejected
+{{d.cal.bin.ours}} and {{d.cal.bin.theirs}}. The decision at 0.05 was
+the same for {{d.cal.agree}} of the overdispersed pairs and
+{{d.cal.agree.bin}} of the binomial ones. Each cell below gives the
+percentage of concordant pairs rejected at 5% by this test and by
+deepSNV, at an overdispersion of 0.003 and equal depths:
+
+{{table:d.cal}}
+
+*Each with its own overdispersion.* deepSNV's `estimateDispersion()`
+fits `over.dispersion` to a set of pairs. Fitted for each mixture to
+the other mixtures of its template level, as this test's overdispersion
+was fitted in section 7 (deepSNV to the markers both replicates
+reported, this test also to those one replicate missed, as counts below
+the limit), it gave values from {{d.loo.alpha}}. With them deepSNV flagged {{d.loo.theirs}} of the
+{{d.markers.n}} genuine markers at p ≤ 0.05 and {{d.loo.theirs.fdr}}
+after adjustment across them, where this test flagged {{d.loo.ours}}
+and {{d.loo.ours.fdr}}. Fitted to the markers of each template level
+itself, it gave {{d.own.alpha}} at Ct 23.6, 26 and 28, which put ρ
+between {{d.own.rho.lo}} and {{d.own.rho.hi}} at the markers'
+frequencies, and deepSNV flagged {{d.own.theirs}} and
+{{d.own.theirs.fdr}}, this test {{d.own.ours}} and {{d.own.ours.fdr}}.
+With the values from the other mixtures, the share of markers deepSNV
+flagged fell as more of the spiked-in sample was present, to none at
+50%:
+
+{{table:d.spike}}
+
+The markers favour this package's model. With each pair counted by its
+minority allele and set at its pooled frequency, the beta-binomial
+likelihood of both replicates was maximised over one parameter per
+template level, ρ in one model and deepSNV's parameter in the other, on
+the {{d.lik.pairs}} pairs of the mixtures spiked at 5% or more (minority
+frequencies {{d.lik.f}}). The mixtures spiked at 1% and 2% are left
+out, since the 1% limit selected their pairs. With ρ the same at every
+frequency the log-likelihood was higher at each level, by
+{{d.lik.levels}} at Ct 23.6, 26 and 28, {{d.lik.total}} in all, with as
+many parameters in either model.
+
+On the {{d.calls.n}} calls of Bendall *et al.*, where no truth is known,
+deepSNV's estimate was {{d.calls.alpha}}, which puts ρ between
+{{d.calls.rho.lo}} and {{d.calls.rho.hi}} at the calls' frequencies.
+deepSNV flagged {{d.calls.own.theirs}} calls at p ≤ 0.05 and
+{{d.calls.own.theirs.fdr}} after adjustment; this test, with its robust
+estimate, {{d.calls.own.ours}} and {{d.calls.own.ours.fdr}}.
+
+*A replicate without a call.* Given the silent replicate as no
+alternative reads, as a frequency of 0 in a table of calls would have
+it, deepSNV flagged {{d.silent.loo.matched}} of the {{d.silent.n}}
+markers that one
+replicate did not report at p ≤ 0.05 with the overdispersion of
+section 7 matched, and {{d.silent.loo.own}} with its own estimate. This
+test, which reads the silent replicate as a count below the 1% limit,
+flagged {{d.silent.loo.ours}}. With the overdispersion fitted to each
+template level the three counts were {{d.silent.lvl.matched}},
+{{d.silent.lvl.own}} and {{d.silent.lvl.ours}}.
+
+deepSNV's Shearwater test, `betabinLRT()`, writes the overdispersion as
+ρ, as this package does, but it tests one sample against the pooled
+others, one-sided, and by default leaves out sites whose frequency
+exceeds its `maxvaf` of 0.3. It was not compared.
 
 ## 10. Cost
 
@@ -765,6 +877,7 @@ hundred pairs of a subset of samples, and passed to the rule.
 | `inst/scripts/analyse_replicate_data.R` | `real_*.csv`, `real_session.txt` | {{run.real.minutes}} minutes on {{run.real.workers}} workers |
 | `inst/scripts/measure_scaling.R` | `scaling*.csv`, `scaling_session.txt` | {{run.scaling.minutes}} minutes on one core |
 | `inst/scripts/check_against_rmutil.R` | `reference_values.csv`, `reference_session.txt` | seconds, under {{ref.r}} |
+| `inst/scripts/check_against_deepsnv.R` | `deepsnv_*.csv`, `deepsnv_session.txt` | {{run.deepsnv.minutes}} minutes on {{run.deepsnv.workers}} workers, with deepSNV {{d.version}} installed |
 | `inst/scripts/plot_concordance_benchmark.R` | `figures/*.png` from the tables | seconds |
 | `inst/scripts/write_benchmark_notes.R` | this file from the tables | seconds |
 

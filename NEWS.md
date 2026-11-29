@@ -1,3 +1,20 @@
+# WithinHostExperiment 1.1.2
+
+## Documentation
+
+* The vignette, the README and the help page of
+  `calcReplicateConcordance()` now say how the replicate test differs
+  from the two-sample test of deepSNV. deepSNV fixes one shape parameter
+  of its beta distribution, so that its overdispersion rises with the
+  frequency; here the overdispersion is the same at every frequency.
+  Given the same overdispersion and no detection limit, the two tests
+  reached the same decision on all but one of 330 measured replicate
+  pairs.
+* `inst/scripts/check_against_deepsnv.R` in the repository runs that
+  comparison on the dilution markers, on the calls of Bendall et al.
+  (2023) and on the simulated pairs of the benchmark. Its results are in
+  section 9 of `inst/scripts/concordance_benchmark/benchmark_results.md`.
+
 # WithinHostExperiment 1.1.1
 
 The agreement of technical replicates can be judged against a sampling

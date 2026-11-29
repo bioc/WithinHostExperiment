@@ -155,9 +155,11 @@ sim$p_grid <- sort(unique(round(c(10^seq(-6, -2, by = 0.25),
 
 ## ---- Part A: calibration under the null -------------------------------------
 
-## One chunk of one cell of the grid: counts of p-values at or below each
-## threshold, and of fixed-tolerance flags, among the pairs kept
-sim$task_A <- function(task) {
+## The pairs of one chunk of one cell of the grid, drawn from the chunk's
+## seed until the design has kept as many as the chunk holds or
+## 'max_draw' pairs have been drawn. check_against_deepsnv.R draws its
+## pairs with this function too.
+sim$draw_A <- function(task) {
     set.seed(task$seed)
     lim <- if (task$design == "none") 0 else task$limit
     x1 <- x2 <- numeric(0)
@@ -172,12 +174,20 @@ sim$task_A <- function(task) {
         drawn <- drawn + m
     }
     keep <- seq_len(min(length(x1), task$size))
-    x1 <- x1[keep]
-    x2 <- x2[keep]
-    out <- list(cell = task$cell, kept = length(keep), drawn = drawn)
-    if (!length(keep)) return(out)
-    n1 <- rep(task$n1, length(keep))
-    n2 <- rep(task$n2, length(keep))
+    list(x1 = x1[keep], x2 = x2[keep], drawn = drawn, limit = lim)
+}
+
+## One chunk of one cell of the grid: counts of p-values at or below each
+## threshold, and of fixed-tolerance flags, among the pairs kept
+sim$task_A <- function(task) {
+    pairs <- sim$draw_A(task)
+    x1 <- pairs$x1
+    x2 <- pairs$x2
+    lim <- pairs$limit
+    out <- list(cell = task$cell, kept = length(x1), drawn = pairs$drawn)
+    if (!length(x1)) return(out)
+    n1 <- rep(task$n1, length(x1))
+    n2 <- rep(task$n2, length(x1))
     whe <- sim$make_whe(x1, n1, x2, n2)
     both <- task$design != "either"
     count <- function(p) vapply(sim$p_grid, function(t)

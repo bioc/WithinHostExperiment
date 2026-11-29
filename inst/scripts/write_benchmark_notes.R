@@ -7,7 +7,7 @@
 ## benchmark_values in that directory, and every {{table:name}} by a table
 ## built from them. It simulates and tests nothing. Run from the package
 ## root of a clone, after benchmark_concordance.R, analyse_replicate_data.R,
-## measure_scaling.R and check_against_rmutil.R:
+## measure_scaling.R, check_against_rmutil.R and check_against_deepsnv.R:
 ##   Rscript inst/scripts/write_benchmark_notes.R
 ##
 ## The script stops when a table it reads is missing, when a placeholder
@@ -821,6 +821,147 @@ v$ref.rmutil <- sub("^rmutil: ", "", grep("^rmutil: ", ref_session,
 v$ref.r <- sub("^(R version [0-9.]+).*$", "\\1",
                grep("^R version", ref_session, value = TRUE)[1L])
 
+## against deepSNV's two-sample test
+dsv <- rd("deepsnv_values")
+ds <- function(q) {
+    x <- suppressWarnings(as.numeric(dsv$value[dsv$quantity == q]))
+    if (length(x) != 1L || is.na(x)) stop("deepsnv_values.csv: ", q)
+    x
+}
+## the same pairs, the overdispersion matched
+for (k in list(c("markers", "dilution markers"),
+               c("calls", "Bendall calls"))) {
+    q <- function(what, how = "no limit")
+        ds(paste0(what, ", ", k[2L], ", ", how))
+    key <- paste0("d.", k[1L])
+    v[[paste0(key, ".n")]] <- n0(q("pairs"))
+    v[[paste0(key, ".same")]] <- n0(q("same decision at 0.05"))
+    v[[paste0(key, ".rho")]] <- fx(q("Spearman correlation"), 3)
+    r3 <- q("largest ratio of p-values above 0.001")
+    r10 <- q("largest ratio of p-values above 1e-10")
+    v[[paste0(key, ".ratios")]] <- if (fx(r3, 2) == fx(r10, 2))
+        sprintf("by at most a factor of %s where both exceeded 1e-10",
+                fx(r10, 2)) else
+        sprintf(paste("by at most a factor of %s where both exceeded 0.001,",
+                      "and of %s where both exceeded 1e-10"),
+                fx(r3, 2), fx(r10, 1))
+    v[[paste0(key, ".median")]] <-
+        fx(q("median ratio of deepSNV's p-value to the package's"), 2)
+    ours <- q("flagged at 0.05 by the package")
+    theirs <- q("flagged at 0.05 by deepSNV")
+    v[[paste0(key, ".flags")]] <- if (ours == theirs)
+        sprintf("both tests flagged %s", n0(ours)) else
+            sprintf("this package flagged %s and deepSNV %s", n0(ours),
+                    n0(theirs))
+    v[[paste0(key, ".lim.same")]] <-
+        n0(q("same decision at 0.05", "the package with the limit"))
+}
+## level under the null, on the pairs of part A without a limit
+dc <- rd("deepsnv_calibration")
+dc$filled <- TRUE
+dq <- dc[dc$n1 == dc$n2 & dc$rho == 0.003, ]
+tab$d.cal <- grid_table(dq, function(r)
+    paste(pp(r$package_05, 1), pp(r$deepsnv_05, 1), sep = " / "))
+v$d.cal.cells <- n0(ds("cells of the calibration grid compared"))
+v$d.cal.per_cell <- n0(ds("pairs per cell"))
+od3 <- dc[dc$rho == 0.003, ]
+v$d.cal.ours <- pct_range(od3$package_05, 1)
+v$d.cal.theirs <- pct_range(od3$deepsnv_05, 1)
+v$d.cal.over6 <- n0(sum(od3$deepsnv_05 > 0.06))
+low <- dq[dq$p == min(dq$p) & dq$n1 >= 1000, ]
+v$d.cal.low.theirs <- pct_range(low$deepsnv_05, 1)
+v$d.cal.low.ours <- pct_range(low$package_05, 1)
+v$d.cal.low.p <- pct(min(dq$p), 0)
+uneq <- od3[od3$n1 != od3$n2, ]
+## the text places deepSNV's highest rates in these cells
+top <- od3[order(-od3$deepsnv_05), ][seq_len(nrow(low) + nrow(uneq)), ]
+if (!all((top$p == min(dq$p) & top$n1 >= 1000 & top$n1 == top$n2) |
+         top$n1 != top$n2))
+    stop("deepSNV's highest rejection rates are no longer in the cells ",
+         "the text names")
+v$d.cal.uneq.theirs <- pct_range(uneq$deepsnv_05, 1)
+v$d.cal.uneq.ours <- pct_range(uneq$package_05, 1)
+v$d.cal.uneq.depths <- sprintf("%s and %s", n0(uneq$n1[1L]), n0(uneq$n2[1L]))
+v$d.cal.bin.ours <- pct_range(dc$package_05[dc$rho == 0], 1)
+v$d.cal.bin.theirs <- pct_range(dc$deepsnv_05[dc$rho == 0], 1)
+v$d.cal.agree <-
+    pct(ds("pairs with the same decision at 0.05, share, rho 0.003"), 1)
+v$d.cal.agree.bin <-
+    pct(ds("pairs with the same decision at 0.05, share, rho 0"), 1)
+## each with its own overdispersion
+cts <- c("23.6", "26", "28")
+v$d.own.alpha <- and(sg(vapply(cts, function(ct)
+    ds(paste("deepSNV's estimate, dilution markers, Ct", ct)), 1), 2))
+v$d.own.rho.lo <- sg(min(vapply(cts, function(ct) ds(paste(
+    "its overdispersion at the markers' frequencies, lowest, Ct", ct)), 1)), 2)
+v$d.own.rho.hi <- sg(max(vapply(cts, function(ct) ds(paste(
+    "its overdispersion at the markers' frequencies, highest, Ct", ct)), 1)),
+    2)
+for (k in list(c("own", "estimated from the same markers"),
+               c("loo", "estimated from the other mixtures"))) {
+    q <- function(what) ds(paste0(what, ", dilution markers, ", k[2L]))
+    v[[paste0("d.", k[1L], ".ours")]] <- n0(q("flagged at 0.05 by the package"))
+    v[[paste0("d.", k[1L], ".theirs")]] <- n0(q("flagged at 0.05 by deepSNV"))
+    v[[paste0("d.", k[1L], ".ours.fdr")]] <-
+        n0(q("flagged at FDR 5% by the package"))
+    v[[paste0("d.", k[1L], ".theirs.fdr")]] <-
+        n0(q("flagged at FDR 5% by deepSNV"))
+}
+v$d.loo.alpha <- paste(
+    sg(ds("deepSNV's estimates from the other mixtures, lowest"), 2), "to",
+    sg(ds("deepSNV's estimates from the other mixtures, highest"), 2))
+spikes <- sort(as.numeric(sub("^markers, spike-in ", "", grep(
+    "^markers, spike-in ", dsv$quantity, value = TRUE))))
+by_spike <- function(what) vapply(spikes, function(s)
+    ds(paste0(what, s)), 1)
+sp_n <- by_spike("markers, spike-in ")
+sp_theirs <- by_spike("flagged at 0.05 by deepSNV, other mixtures, spike-in ")
+tab$d.spike <- md_table(data.frame(
+    `Spiked-in share` = pct(spikes, 0), Markers = n0(sp_n),
+    `Flagged by this package` = n0(by_spike(
+        "flagged at 0.05 by the package, other mixtures, spike-in ")),
+    `Flagged by deepSNV` = n0(sp_theirs), check.names = FALSE))
+## the text says that deepSNV's share of flags falls as the share rises
+if (is.unsorted(rev(sp_theirs / sp_n)) || tail(sp_theirs, 1L) != 0)
+    stop("deepSNV's flags no longer fall with the spiked-in share")
+## which relation of overdispersion to frequency the markers support
+v$d.lik.pairs <- n0(ds("likelihood comparison, pairs, each level its own"))
+v$d.lik.f <- paste(
+    pct(ds("likelihood comparison, lowest frequency, each level its own"), 1),
+    "to",
+    pct(ds("likelihood comparison, highest frequency, each level its own"), 1))
+v$d.lik.levels <- and(fx(vapply(cts, function(ct) ds(paste(
+    "log-likelihood difference, rho minus deepSNV's, Ct", ct)), 1), 1))
+v$d.lik.total <- fx(ds(paste("log-likelihood difference, rho minus",
+                             "deepSNV's, each level its own")), 1)
+if (any(vapply(cts, function(ct) ds(paste(
+    "log-likelihood difference, rho minus deepSNV's, Ct", ct)), 1) <= 0))
+    stop("deepsnv_values.csv: rho is no longer the better fit at every level")
+## the Bendall calls
+v$d.calls.alpha <- sg(ds("deepSNV's estimate, Bendall calls"), 3)
+v$d.calls.rho.lo <-
+    sg(ds("its overdispersion at the calls' frequencies, lowest"), 2)
+v$d.calls.rho.hi <-
+    sg(ds("its overdispersion at the calls' frequencies, highest"), 2)
+q <- function(what) ds(paste0(what, ", Bendall calls, each its own estimate"))
+v$d.calls.own.ours <- n0(q("flagged at 0.05 by the package"))
+v$d.calls.own.theirs <- n0(q("flagged at 0.05 by deepSNV"))
+v$d.calls.own.ours.fdr <- n0(q("flagged at FDR 5% by the package"))
+v$d.calls.own.theirs.fdr <- n0(q("flagged at FDR 5% by deepSNV"))
+## a replicate without a call
+v$d.silent.n <- n0(ds("markers one replicate did not report"))
+for (k in list(c("lvl", "of the template level"),
+               c("loo", "from the other mixtures"))) {
+    v[[paste0("d.silent.", k[1L], ".ours")]] <- n0(ds(paste(
+        "of them flagged at 0.05 by the package, overdispersion", k[2L])))
+    v[[paste0("d.silent.", k[1L], ".matched")]] <- n0(ds(paste(
+        "of them flagged at 0.05 by deepSNV, matched, overdispersion",
+        k[2L])))
+    v[[paste0("d.silent.", k[1L], ".own")]] <- n0(ds(paste(
+        "of them flagged at 0.05 by deepSNV, its own estimate,",
+        "overdispersion", k[2L])))
+}
+
 ## ---- Cost --------------------------------------------------------------------------
 
 sc <- rd("scaling")
@@ -926,9 +1067,13 @@ v$run.real.minutes <- fx(as.numeric(realrun$field("total minutes")), 0)
 v$run.real.workers <- realrun$field("workers")
 scale <- session("scaling_session.txt")
 v$run.scaling.minutes <- fx(as.numeric(scale$field("total minutes")), 0)
+dsr <- session("deepsnv_session.txt")
+v$run.deepsnv.minutes <- fx(as.numeric(dsr$field("total minutes")), 1)
+v$run.deepsnv.workers <- dsr$field("workers")
+v$d.version <- dsr$field("deepSNV")
 ## the processor as the operating system identifies it
 v$run.cpu <- sim$field("processor")
-for (other in list(realrun, scale))
+for (other in list(realrun, scale, dsr))
     if (other$field("processor") != v$run.cpu)
         stop("the runs were not made on one machine")
 
@@ -1120,6 +1265,25 @@ quote_check("vignette", "most concordant calls lie below 10%",
 quote_check("vignette",
             "most of the samples with enough calls have a negative D",
             figure_value("fig5", "a", "percentage of samples with D < 0") > 50)
+
+## the comparison with deepSNV in the vignette's table of tools
+n_pairs <- ds("pairs, dilution markers, no limit") +
+    ds("pairs, Bendall calls, no limit")
+n_differ <- n_pairs - ds("same decision at 0.05, dilution markers, no limit") -
+    ds("same decision at 0.05, Bendall calls, no limit")
+quote_check("vignette", sprintf(paste(
+    "Given the same overdispersion and no detection limit, the two tests",
+    "reached the same decision on all but %s of %s replicate pairs"),
+    if (n_differ %in% 1:3) c("one", "two", "three")[n_differ] else
+        n0(n_differ), n0(n_pairs)))
+quote_check("vignette", sprintf(paste(
+    "deepSNV flagged %s of the %s genuine markers at p at most 0.05, where",
+    "this package flagged %s"), v$d.loo.theirs, v$d.markers.n, v$d.loo.ours))
+quote_check("vignette",
+            "a model that fits the dilution markers described below better",
+            all(vapply(cts, function(ct) ds(paste(
+                "log-likelihood difference, rho minus deepSNV's, Ct", ct)),
+                1) > 0))
 
 for (q in quoted) {
     if (!grepl(q$passage, texts[[q$where]], fixed = TRUE))

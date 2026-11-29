@@ -403,14 +403,19 @@ packages at the versions named.
 
 - **deepSNV** (Gerstung *et al.* 2012) is a caller. It tests a sample
   against a control, position by position, with a binomial or
-  beta-binomial model, and that two-sample comparison rests on the model
-  this package applies to two replicates; the statistic differs, a
-  likelihood ratio there and the difference of the two frequencies here.
-  deepSNV starts from alignments and tests every position; this package
-  starts from calls already made and asks whether two replicates of a
-  call agree, allowing for the caller's detection limit and for calls
-  one replicate did not report. "Partial": its test can be run on two
-  replicates, though it is meant for a control.
+  beta-binomial model: the two-sample comparison that this package
+  applies to two replicates. The statistic differs, a likelihood ratio
+  there and the difference of the two frequencies here, and deepSNV's
+  overdispersion rises with the frequency, where this package's is the
+  same at every frequency. Given the same overdispersion, the two reach
+  nearly the same decisions on the same pairs; deepSNV's own model fits
+  the dilution markers less well and flags more of them
+  ([`benchmark_results.md`](inst/scripts/concordance_benchmark/benchmark_results.md),
+  section 9). deepSNV starts from alignments and tests every position;
+  this package starts from calls already made and asks whether two
+  replicates of a call agree, allowing for the caller's detection limit
+  and for calls one replicate did not report. "Partial": its test can be
+  run on two replicates, though it is meant for a control.
 - **VERSO** (Ramazzotti *et al.* 2021) reconstructs a phylogeny of
   samples from consensus variants and, outside its Bioconductor package,
   clusters minority-variant frequency profiles. It takes calls as given
@@ -468,6 +473,7 @@ directory that is not in the installed package.
 | `inst/scripts/analyse_replicate_data.R` | The three replicate rules on the dilution controls and on the Bendall *et al.* calls |
 | `inst/scripts/measure_scaling.R` | Times import and the replicate tests on simulated call sets of increasing size |
 | `inst/scripts/check_against_rmutil.R` | Compares the test's beta-binomial probabilities and p-values with the CRAN package rmutil |
+| `inst/scripts/check_against_deepsnv.R` | Compares the test with the two-sample test of deepSNV on the same pairs |
 | `inst/scripts/plot_concordance_benchmark.R` | Draws the figures from the saved tables |
 | `inst/scripts/write_benchmark_notes.R` | Fills `benchmark_results.md` in that directory from the saved tables |
 

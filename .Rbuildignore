@@ -25,6 +25,7 @@
 ^inst/scripts/analyse_replicate_data\.R$
 ^inst/scripts/measure_scaling\.R$
 ^inst/scripts/check_against_rmutil\.R$
+^inst/scripts/check_against_deepsnv\.R$
 ^inst/scripts/plot_concordance_benchmark\.R$
 ^inst/scripts/write_benchmark_notes\.R$
 ^inst/scripts/concordance_benchmark$

@@ -101,14 +101,23 @@ and the reasons follow it.
 | WithinHostExperiment | no | yes | yes | yes | yes | yes | yes | partial |
 
 -   **deepSNV** (Gerstung et al. 2012) is a caller. It tests a sample against a
-    control, position by position, with a binomial or beta-binomial model, and
-    that two-sample comparison rests on the model this package applies to two
-    replicates. The statistic differs, a likelihood ratio there and the
-    difference of the two frequencies here, and so does the use: deepSNV
-    starts from alignments and tests every position against a control, while
-    this package starts from calls already made and asks whether two
-    replicates of a call agree, allowing for the caller's detection limit and
-    for calls one replicate did not report.
+    control, position by position, with a binomial or beta-binomial model: the
+    two-sample comparison that this package applies to two replicates. The
+    test differs in two ways. Its statistic is a likelihood ratio, where this
+    package uses the difference of the two frequencies. And it fixes one shape
+    parameter of the beta distribution, so that the overdispersion rises with
+    the frequency; here the overdispersion is the same at every frequency, a
+    model that fits the dilution markers described below better. Given the
+    same overdispersion and no detection limit, the two tests reached the
+    same decision on all but one of 330 replicate pairs from those markers
+    and from Bendall et al. (2023). With its own model, deepSNV flagged 30 of
+    the 171 genuine markers at p at most 0.05, where this package flagged 7
+    (`inst/scripts/concordance_benchmark/benchmark_results.md` in the
+    repository has the comparison). The use differs too: deepSNV starts from
+    alignments and tests every position against a control, while this package
+    starts from calls already made and asks whether two replicates of a call
+    agree, allowing for the caller's detection limit and for calls one
+    replicate did not report.
 -   **VERSO** (Ramazzotti et al. 2021) reconstructs a phylogeny of samples from
     a matrix of consensus variants and, in a second step outside its
     Bioconductor package, clusters minority-variant frequency profiles. It

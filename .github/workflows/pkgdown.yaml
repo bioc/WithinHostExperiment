@@ -53,3 +53,10 @@ jobs:
           clean: false
           branch: gh-pages
           folder: docs
+          # Without these the gh-pages commits carry the name and GitHub
+          # noreply address of whoever pushed to main.
+          git-config-name: Cuiwei Gao
+          git-config-email: 48gaocuiwei@gmail.com
+          # Each deploy replaces gh-pages with a single commit, so the branch
+          # keeps no history.
+          single-commit: true

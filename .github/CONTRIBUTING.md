@@ -108,5 +108,6 @@ The workflows in `.github/workflows/` run on `main` with R-devel and on
 `RELEASE_*` branches with R 4.6 and Bioconductor 3.24: `R CMD check` on
 Linux, macOS and Windows, `BiocCheckGitClone()` and `BiocCheck()`, test
 coverage, and a check of `citation()`, links and spelling. The pkgdown
-site is built from `main` only. The versions are set at the top of each
-workflow; update them when Bioconductor 3.25 is released.
+site is built from `main` only, and each deploy replaces `gh-pages` with
+a single commit. The versions are set at the top of each workflow;
+update them when Bioconductor 3.25 is released.
